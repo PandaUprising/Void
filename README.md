@@ -346,7 +346,7 @@ releases bump according to `release_type`. Edit `VERSION` to skip ahead.
 ## Upstream updates
 
 Void tracks [Mole](https://github.com/tw93/Mole) with a GitHub Actions workflow
-that runs every Monday at 06:17 UTC and on demand:
+that runs every Sunday at 08:00 AWST (00:00 UTC) and on demand:
 
 ```bash
 gh workflow run upstream-sync.yml
