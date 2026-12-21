@@ -320,7 +320,7 @@ gh workflow run build.yml -f publish_release=true -f release_type=patch
 Or from the **Actions** tab: *build* → **Run workflow**. Pushing a tag that
 starts with `V` (`git tag V1.0.1 && git push --tags`) runs the same workflow.
 
-The workflow runs on `macos-26` and:
+The workflow runs on `macos-latest` and:
 
 1. plans the version (from the latest release and `release_type`, or the pushed
    tag) and writes it to `VERSION` and to the `void` entrypoint;
