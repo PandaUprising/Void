@@ -80,11 +80,11 @@ jobs:
           body="Automated merge of upstream \`tw93/Mole\` \`main\` into \`main\`.
 
           - Upstream commit: \`$UPSTREAM_SHA\` ($COMMITS new commit(s))
-          - Conflicts keep Void's version. Files deleted by Void stay deleted. New upstream \`mole_*\` and \`MO_*\` names are renamed to Void names.
+          - Conflicts keep Void's version. Files deleted by Void stay deleted. Upstream \`mole_*\`, \`MO_*\` and \`MOLE_*\` names are converted to Void names before merging, so upstream edits to renamed lines still apply.
           - Checks run on this branch on \`macos-latest\`: \`./scripts/check.sh --no-format\`, \`./scripts/test.sh\`, and \`./build.sh\`.
 
-          Review the diff before merging. A change upstream makes on lines Void already edited is skipped."
-          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+          Review the diff before merging. Overlapping edits that conflict keep Void's version."
+          pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "Merge upstream Mole updates ($UPSTREAM_SHORT)" --body "$body"
           else

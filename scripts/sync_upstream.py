@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,9 +41,10 @@ SKIP_NEW_PATTERNS = (
     r"^plugins/",
     r"^skills/",
     r"^README_.*\.md$",
-    r"^(AGENTS\.md|CONTRIBUTING\.md|CONTRIBUTORS\.svg|SECURITY\.md|SECURITY_AUDIT\.md|SYNC\.md|TRADEMARK\.md|flake\.lock|flake\.nix)$",
+    r"^(AGENTS\.md|CONTRIBUTING\.md|CONTRIBUTORS\.svg|SECURITY\.md|SECURITY_AUDIT\.md|SYNC\.md|TRADEMARK\.md|flake\.lock|gemini-extension\.json|llms\.txt)$",
+    r".*\.nix$",
     r"^scripts/(audit_.*|check_guidance_budget\.py|check_source_bans\.py|release_.*|risk_tier\.py|test_nix_package\.py)$",
-    r"^tests/(audit_.*|test_audit_.*|release_.*|scripts\.bats|.*ledger.*|.*risk_tier.*|.*guidance_budget.*|.*skill_commands.*|.*destructive_sink.*|test_nix_version\.py)$",
+    r"^tests/(audit_.*|test_audit_.*|release_.*|scripts\.bats|.*ledger.*|.*risk_tier.*|.*guidance_budget.*|.*skill_commands.*|.*destructive_sink.*|.*source_bans.*|.*nix.*)$",
 )
 SKIP_NEW_RES = tuple(re.compile(pattern) for pattern in SKIP_NEW_PATTERNS)
 
@@ -63,6 +65,22 @@ REBRAND_RES = (
 )
 
 GO_PATH_RE = re.compile(r"^(cmd/|internal/|go\.mod$|go\.sum$)")
+
+# Files that get the naming-normalizing merge driver during the 3-way merge.
+MERGE_DRIVER_PATTERNS = (
+    "lib/**",
+    "bin/**",
+    "cmd/**",
+    "internal/**",
+    "scripts/**",
+    "tests/**",
+    "install.sh",
+    "void",
+    "vo",
+    "Makefile",
+)
+ATTRIBUTES_START = "# >>> void upstream sync merge driver >>>"
+ATTRIBUTES_END = "# <<< void upstream sync merge driver <<<"
 
 
 class SyncError(RuntimeError):
@@ -117,25 +135,17 @@ def rebrand_text(text):
 
 def rebrand_tree():
     changed = []
-    candidates = []
-    for name in REBRAND_ROOTS:
-        base = ROOT / name
-        if base.is_dir():
-            for path in sorted(base.rglob("*")):
-                if not path.is_file() or path.is_symlink():
-                    continue
-                rel = path.relative_to(ROOT)
-                if "__pycache__" in rel.parts or rel in REBRAND_SKIP:
-                    continue
-                candidates.append(rel)
-    for name in REBRAND_FILES:
-        rel = Path(name)
+    staged = nul_paths("diff", "--cached", "--name-only", "-z", "HEAD")
+    roots = tuple(name + "/" for name in REBRAND_ROOTS)
+    for rel_str in sorted(staged):
+        if not (rel_str in REBRAND_FILES or rel_str.startswith(roots)):
+            continue
+        rel = Path(rel_str)
+        if rel in REBRAND_SKIP:
+            continue
         full = ROOT / rel
-        if full.is_file() and not full.is_symlink():
-            candidates.append(rel)
-
-    for rel in candidates:
-        full = ROOT / rel
+        if not full.is_file() or full.is_symlink():
+            continue
         data = full.read_bytes()
         if b"\0" in data:
             continue
@@ -148,6 +158,73 @@ def rebrand_tree():
             full.write_text(updated, encoding="utf-8")
             changed.append(rel)
     return changed
+
+
+def merge_driver(ours_path, base_path, theirs_path, _marker, repo_path):
+    """git merge driver: rebrand base and upstream, then merge, keeping ours on conflicts."""
+    ours = Path(ours_path)
+    try:
+        ours_bytes = ours.read_bytes()
+        base_bytes = Path(base_path).read_bytes()
+        theirs_bytes = Path(theirs_path).read_bytes()
+    except OSError:
+        return 0
+    if b"\0" in ours_bytes or b"\0" in base_bytes or b"\0" in theirs_bytes:
+        return 0  # Binary file: keep Void's copy.
+    try:
+        base_text = rebrand_text(base_bytes.decode("utf-8"))
+        theirs_text = rebrand_text(theirs_bytes.decode("utf-8"))
+    except UnicodeDecodeError:
+        return 0
+
+    with tempfile.TemporaryDirectory() as tmp:
+        base_file = Path(tmp) / "base"
+        theirs_file = Path(tmp) / "theirs"
+        base_file.write_bytes(base_text.encode("utf-8"))
+        theirs_file.write_bytes(theirs_text.encode("utf-8"))
+        result = subprocess.run(
+            ["git", "merge-file", "--ours", "-p", str(ours), str(base_file), str(theirs_file)],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    if result.returncode != 0:
+        print("warning: merge-file failed for %s; keeping Void's copy" % repo_path, file=sys.stderr)
+        return 0
+    ours.write_bytes(result.stdout)
+    return 0
+
+
+def install_merge_attributes():
+    attr_path = Path(git_out("rev-parse", "--git-path", "info/attributes"))
+    if not attr_path.is_absolute():
+        attr_path = ROOT / attr_path
+    original = attr_path.read_bytes() if attr_path.exists() else None
+    text = original.decode("utf-8", "replace") if original is not None else ""
+    cleaned = re.sub(
+        r"\n?" + re.escape(ATTRIBUTES_START) + r".*?" + re.escape(ATTRIBUTES_END) + r"\n?",
+        "\n",
+        text,
+        flags=re.S,
+    ).strip("\n")
+    lines = [ATTRIBUTES_START]
+    lines.extend("%s merge=void-naming" % pattern for pattern in MERGE_DRIVER_PATTERNS)
+    lines.append(ATTRIBUTES_END)
+    block = "\n".join(lines) + "\n"
+    attr_path.parent.mkdir(parents=True, exist_ok=True)
+    attr_path.write_text((cleaned + "\n" if cleaned else "") + block, encoding="utf-8")
+    return attr_path, original
+
+
+def restore_merge_attributes(state):
+    attr_path, original = state
+    if original is None:
+        try:
+            attr_path.unlink()
+        except FileNotFoundError:
+            pass
+    else:
+        attr_path.write_bytes(original)
 
 
 def keep_owned_files():
@@ -214,7 +291,9 @@ def abort_merge(base_sha, original):
     if git("rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0:
         if git("merge", "--abort", check=False).returncode != 0:
             git("reset", "-q", "--hard", base_sha)
-    if original and original != "HEAD":
+    if original == "HEAD":
+        git("checkout", "-q", "--detach", base_sha, check=False)
+    elif original:
         git("checkout", "-q", original, check=False)
 
 
@@ -223,7 +302,11 @@ def main():
     parser.add_argument("--upstream-url", default=DEFAULT_UPSTREAM_URL)
     parser.add_argument("--upstream-ref", default=DEFAULT_UPSTREAM_REF)
     parser.add_argument("--work-branch", default=DEFAULT_WORK_BRANCH)
+    parser.add_argument("--merge-driver", nargs=5, metavar=("OURS", "BASE", "THEIRS", "MARKER", "PATH"))
     args = parser.parse_args()
+
+    if args.merge_driver:
+        return merge_driver(*args.merge_driver)
 
     if git("rev-parse", "--is-inside-work-tree", check=False).returncode != 0:
         raise SyncError("run this script from a clone of the Void repository")
@@ -253,46 +336,65 @@ def main():
     print("Upstream %s has %s commit(s) not in Void." % (upstream_sha[:7], commit_count))
 
     git("checkout", "-q", "-B", args.work_branch, base_sha)
-    merge = git("merge", "--no-commit", "--no-ff", "-X", "ours", upstream_sha, check=False)
-    conflicts = unmerged_paths()
-    if merge.returncode not in (0, 1) or (merge.returncode == 1 and not conflicts):
-        git("merge", "--abort", check=False)
-        git("checkout", "-q", original or base_sha, check=False)
-        detail = (merge.stderr or merge.stdout).strip()
-        raise SyncError("git merge failed: %s" % detail)
+    try:
+        # Git passes %O (base), %A (ours), %B (theirs). The driver takes ours first.
+        driver = 'python3 "%s" --merge-driver "%%A" "%%O" "%%B" "%%L" "%%P"' % (ROOT / "scripts/sync_upstream.py")
+        attributes = install_merge_attributes()
+        try:
+            merge = git(
+                "-c",
+                "merge.void-naming.name=Void naming",
+                "-c",
+                "merge.void-naming.driver=" + driver,
+                "merge",
+                "--no-commit",
+                "--no-ff",
+                "-X",
+                "ours",
+                upstream_sha,
+                check=False,
+            )
+        finally:
+            restore_merge_attributes(attributes)
+        conflicts = unmerged_paths()
+        if merge.returncode not in (0, 1) or (merge.returncode == 1 and not conflicts):
+            detail = (merge.stderr or merge.stdout).strip()
+            raise SyncError("git merge failed: %s" % detail)
 
-    resolved = resolve_remaining_conflicts()
-    kept = keep_owned_files()
-    skipped = remove_skipped_new_files()
-    renamed = rebrand_tree()
-    if renamed:
-        git("add", "--", *[str(path) for path in renamed])
-    prebuilt = refresh_prebuilt_if_needed()
+        resolved = resolve_remaining_conflicts()
+        kept = keep_owned_files()
+        skipped = remove_skipped_new_files()
+        renamed = rebrand_tree()
+        if renamed:
+            git("add", "--", *[str(path) for path in renamed])
+        prebuilt = refresh_prebuilt_if_needed()
 
-    if git("diff", "--cached", "--quiet", "HEAD", check=False).returncode == 0:
-        abort_merge(base_sha, original)
-        print("Upstream changes were all skipped or matched Void; nothing to merge.")
-        write_outputs(
-            changed="false",
-            branch=args.work_branch,
-            upstream=upstream_sha,
-            upstream_short=upstream_sha[:7],
-            commits=commit_count,
+        if git("diff", "--cached", "--quiet", "HEAD", check=False).returncode == 0:
+            abort_merge(base_sha, original)
+            print("Upstream changes were all skipped or matched Void; nothing to merge.")
+            write_outputs(
+                changed="false",
+                branch=args.work_branch,
+                upstream=upstream_sha,
+                upstream_short=upstream_sha[:7],
+                commits=commit_count,
+            )
+            return 0
+
+        message = (
+            "Merge upstream Mole updates\n\n"
+            "Automated merge of tw93/Mole %s at %s.\n"
+            "Conflicts keep Void's version, files deleted by Void stay deleted, and\n"
+            "new upstream mole naming is renamed to Void naming.\n"
+            % (args.upstream_ref, upstream_sha[:12])
         )
-        return 0
-
-    message = (
-        "Merge upstream Mole updates\n\n"
-        "Automated merge of tw93/Mole %s at %s.\n"
-        "Conflicts keep Void's version, files deleted by Void stay deleted, and\n"
-        "new upstream mole naming is renamed to Void naming.\n"
-        % (args.upstream_ref, upstream_sha[:12])
-    )
-    commit = git("commit", "-q", "-m", message, check=False)
-    if commit.returncode != 0:
+        commit = git("commit", "-q", "-m", message, check=False)
+        if commit.returncode != 0:
+            detail = (commit.stderr or commit.stdout).strip()
+            raise SyncError("could not create the merge commit (check git user.name and user.email): %s" % detail)
+    except BaseException:
         abort_merge(base_sha, original)
-        detail = (commit.stderr or commit.stdout).strip()
-        raise SyncError("could not create the merge commit (check git user.name and user.email): %s" % detail)
+        raise
 
     if resolved:
         print("Kept Void's side for %d conflict(s): %s" % (len(resolved), ", ".join(resolved)))

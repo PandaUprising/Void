@@ -358,11 +358,12 @@ runs on `macos-latest`, merges `tw93/Mole` `main` with
 `./scripts/test.sh` and `./build.sh`, then pushes the branch
 `automation/upstream-sync` and opens or updates a pull request for review.
 
-The merge keeps Void's version when both sides changed the same lines, always
-keeps Void's `README.md` and `scripts/check.sh`, keeps files Void deleted
-deleted (including new files in the tooling Void removed), and renames new
-upstream `mole_*`, `MO_*` and `MOLE_*` names to Void naming. If Go sources
-changed, it also rebuilds `prebuilt/darwin-arm64/`.
+The merge converts upstream `mole_*`, `MO_*` and `MOLE_*` names to Void names
+before merging, so upstream edits to renamed lines still apply. It keeps
+Void's version when both sides changed the same lines, always keeps Void's
+`README.md` and `scripts/check.sh`, and keeps files Void deleted deleted
+(including new files in the tooling Void removed). If Go sources changed, it
+also rebuilds `prebuilt/darwin-arm64/`.
 
 To let the workflow open pull requests, enable **Allow GitHub Actions to create
 and approve pull requests** in **Settings → Actions → General → Workflow
