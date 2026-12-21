@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	stdnet "net"
 	"net/url"
 	"os"
 	"runtime"
@@ -92,7 +93,9 @@ func (c *Collector) collectNetwork(now time.Time) []NetworkStatus {
 			continue
 		}
 		prev, ok := c.prevNet[cur.Name]
-		if !ok || now.Sub(prev.at) > networkSampleTTL {
+		// The TTL bounds gaps for missing interfaces. Consecutive polls can
+		// be more than a minute apart with --watch --interval 1m or longer.
+		if !ok || (!prev.at.Equal(c.lastNetAt) && now.Sub(prev.at) > networkSampleTTL) {
 			continue
 		}
 		elapsed := max(now.Sub(prev.at), minNetworkSampleInterval).Seconds()
@@ -271,7 +274,11 @@ func collectProxyFromEnv(getenv func(string) string) ProxyStatus {
 
 		host := parseProxyHost(val)
 		if host == "" {
-			host = val
+			if strings.Contains(val, "@") {
+				host = "Proxy"
+			} else {
+				host = val
+			}
 		}
 		return ProxyStatus{Enabled: true, Type: proxyType, Host: host}
 	}
@@ -383,14 +390,23 @@ func parseProxyHost(raw string) string {
 		target = "http://" + target
 	}
 	parsed, err := url.Parse(target)
-	if err != nil {
-		return ""
+	if err == nil && parsed.Host != "" {
+		return strings.TrimPrefix(parsed.Host, "@")
 	}
-	host := parsed.Host
-	if host == "" {
-		return ""
+
+	// Fall back without userinfo when unescaped password characters (such as %,
+	// @, or [) prevent url.Parse from parsing the authority.
+	authority := raw
+	if idx := strings.Index(authority, "://"); idx != -1 {
+		authority = authority[idx+3:]
 	}
-	return strings.TrimPrefix(host, "@")
+	if idx := strings.IndexAny(authority, "/?#"); idx != -1 {
+		authority = authority[:idx]
+	}
+	if at := strings.LastIndex(authority, "@"); at != -1 {
+		authority = authority[at+1:]
+	}
+	return strings.TrimSpace(authority)
 }
 
 func joinHostPort(host, port string) string {
@@ -405,5 +421,5 @@ func joinHostPort(host, port string) string {
 	if _, err := strconv.Atoi(port); err != nil {
 		return host
 	}
-	return host + ":" + port
+	return stdnet.JoinHostPort(strings.Trim(host, "[]"), port)
 }

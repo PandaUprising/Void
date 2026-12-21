@@ -187,6 +187,11 @@ clean_tool_cache() {
     return 0
 }
 
+corepack_process_state() {
+    # Node can run Corepack through a package manager shim outside PATH.
+    void_pgrep_any -x corepack -f '(^|[[:space:]]|/)(corepack|pnpm|pnpx|yarn|yarnpkg)([.]c?js)?([[:space:]]|$)'
+}
+
 clean_corepack_cache() {
     local default_corepack_home="$HOME/.cache/node/corepack"
     local corepack_home="$default_corepack_home"
@@ -219,7 +224,7 @@ clean_corepack_cache() {
                 return 0
             fi
         fi
-        safe_clean "$corepack_home"/* "Corepack cache"
+        _dev_safe_clean_owner_absent_cache corepack_process_state "Corepack" "$corepack_home"/* "Corepack cache"
     fi
 }
 
@@ -1502,6 +1507,10 @@ get_mise_cache_path() {
     echo "$HOME/Library/Caches/mise"
 }
 
+mise_process_state() {
+    void_pgrep_any -x mise
+}
+
 clean_dev_mise() {
     local mise_cache_path mise_cache_rc=0
     mise_cache_path=$(get_mise_cache_path) || mise_cache_rc=$?
@@ -1523,7 +1532,7 @@ clean_dev_mise() {
         return 0
     fi
 
-    safe_clean "$mise_cache_path"/* "mise cache"
+    _dev_safe_clean_owner_absent_cache mise_process_state "mise" "$mise_cache_path"/* "mise cache"
 }
 
 # Validate an environment- or tool-supplied cache/home root before using it.
@@ -4207,20 +4216,28 @@ _resolve_versioned_agent_active_path() {
     [[ -e "$active_symlink" ]] || return 2
 
     local target
-    target=$(readlink "$active_symlink" 2> /dev/null || true)
+    # Command substitution strips trailing newlines. Keep a sentinel until
+    # after capture so a sibling with a shorter name cannot take the pin.
+    target=$(/usr/bin/readlink -n -- "$active_symlink" 2> /dev/null && printf x) || return 2
+    target="${target%x}"
     [[ -n "$target" ]] || return 2
     case "$target" in
         /*) ;;
-        *) target="$(dirname "$active_symlink")/$target" ;;
+        *)
+            local launcher_dir="${active_symlink%/*}"
+            [[ "$launcher_dir" != "$active_symlink" ]] || launcher_dir=.
+            target="$launcher_dir/$target"
+            ;;
     esac
 
     # Resolve dot segments and symlinked parent directories before comparing.
     # Launchers commonly use ../../relative targets, and a lexical comparison
     # would fail to pin the active version.
     local target_parent target_name
-    target_parent=$(dirname "$target")
-    target_name=$(basename "$target")
-    target_parent=$(cd "$target_parent" 2> /dev/null && pwd -P) || return 2
+    target_parent="${target%/*}"
+    target_name="${target##*/}"
+    target_parent=$(CDPATH='' cd -P -- "${target_parent:-/}" 2> /dev/null && printf '%sx' "$PWD") || return 2
+    target_parent="${target_parent%x}"
     target="$target_parent/$target_name"
 
     local scan_deadline=""
@@ -4244,11 +4261,13 @@ _resolve_versioned_agent_active_path() {
     local found_active=false
     while IFS= read -r -d '' entry; do
         if [[ -d "$entry" ]]; then
-            entry_resolved=$(cd "$entry" 2> /dev/null && pwd -P) || continue
+            entry_resolved=$(CDPATH='' cd -P -- "$entry" 2> /dev/null && printf '%sx' "$PWD") || continue
+            entry_resolved="${entry_resolved%x}"
         else
-            entry_parent=$(dirname "$entry")
-            entry_name=$(basename "$entry")
-            entry_parent=$(cd "$entry_parent" 2> /dev/null && pwd -P) || continue
+            entry_parent="${entry%/*}"
+            entry_name="${entry##*/}"
+            entry_parent=$(CDPATH='' cd -P -- "$entry_parent" 2> /dev/null && printf '%sx' "$PWD") || continue
+            entry_parent="${entry_parent%x}"
             entry_resolved="$entry_parent/$entry_name"
         fi
         case "$target/" in

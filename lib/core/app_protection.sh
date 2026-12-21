@@ -1418,8 +1418,19 @@ find_vendor_nested_app_paths() {
     local vendor_token product_token
     IFS='|' read -r vendor_token product_token <<< "$token_pair"
 
-    local vendor_lower product_lower app_lower nospace_lower hyphen_lower underscore_lower
+    local domain_vendor="" domain_vendor_lower="" domain_vendor_compact=""
+    local after_tld="${bundle_id#*.}"
+    if [[ "$after_tld" == *.* ]]; then
+        domain_vendor="${after_tld%%.*}"
+        if [[ "$domain_vendor" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{2,}$ ]]; then
+            domain_vendor_lower=$(_void_uninstall_lower "$domain_vendor")
+            domain_vendor_compact="${domain_vendor_lower//[ -]/}"
+        fi
+    fi
+
+    local vendor_lower vendor_compact product_lower app_lower nospace_lower hyphen_lower underscore_lower
     vendor_lower=$(_void_uninstall_lower "$vendor_token")
+    vendor_compact="${vendor_lower//[ -]/}"
     product_lower=$(_void_uninstall_lower "$product_token")
     app_lower=$(_void_uninstall_lower "$app_name")
     nospace_lower=$(_void_uninstall_lower "${app_name// /}")
@@ -1429,7 +1440,7 @@ find_vendor_nested_app_paths() {
     local scan_file=""
     scan_file=$(create_temp_file) || return 1
     local -a matched_paths=()
-    local root candidate parent_dir parent_base parent_lower child_base child_lower
+    local root candidate parent_dir parent_base parent_lower parent_compact child_base child_lower
     for root in "$@"; do
         [[ -d "$root" ]] || continue
         local scan_rc=0
@@ -1443,7 +1454,13 @@ find_vendor_nested_app_paths() {
             parent_dir="${candidate%/*}"
             parent_base="${parent_dir##*/}"
             parent_lower=$(_void_uninstall_lower "$parent_base")
-            [[ "$parent_lower" == "$vendor_lower" ]] || continue
+            parent_compact="${parent_lower//[ -]/}"
+            if [[ "$parent_lower" != "$vendor_lower" ]] &&
+                ! { [[ ${#vendor_compact} -ge 4 && "$parent_compact" == "$vendor_compact" ]]; } &&
+                ! { [[ -n "$domain_vendor_lower" && "$parent_lower" == "$domain_vendor_lower" ]]; } &&
+                ! { [[ ${#domain_vendor_compact} -ge 4 && "$parent_compact" == "$domain_vendor_compact" ]]; }; then
+                continue
+            fi
 
             child_base="${candidate##*/}"
             child_lower=$(_void_uninstall_lower "$child_base")
@@ -2090,6 +2107,16 @@ find_app_files() {
             "$HOME/Library/Caches/com.crashlytics.data/$bundle_id"
             "$HOME/Library/Application Support/com.bugsnag.Bugsnag/$bundle_id"
         )
+        # Some apps name their data folder by the bundle id plus a release
+        # channel: Qoder (com.qoder.app) writes Application Support/
+        # com.qoder.app.stable (#2603). Only the version_suffixes channel words
+        # above are taken, as exact leaves; any other suffix after the dot can
+        # be another product (com.jetbrains.intellij.ce), which a dot boundary
+        # alone does not tell apart.
+        local release_channel
+        for release_channel in nightly beta alpha dev canary preview insider edge stable release rc lts; do
+            user_patterns+=("$HOME/Library/Application Support/$bundle_id.$release_channel")
+        done
         # The per-user Darwin cache root holds a folder named by the exact
         # bundle id too. An unresolved root skips this one path, a signal stops.
         local darwin_cache_root="" darwin_cache_rc=0

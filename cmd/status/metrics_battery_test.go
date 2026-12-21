@@ -12,6 +12,14 @@ import (
 	"time"
 )
 
+func TestParsePMSetSeparateEstimates(t *testing.T) {
+	got := parsePMSet(`-InternalBattery-0 (id=1) 65%; discharging; 2:15 remaining present: true
+ -UPS-0 (id=2) 100%; charged; present: true`, "", 0, 0)
+	if len(got) != 2 || got[0].TimeLeft != "2:15" || got[1].TimeLeft != "" {
+		t.Fatalf("expected an estimate only for the first source: %+v", got)
+	}
+}
+
 func TestParseSystemPowerJSON(t *testing.T) {
 	raw := `{
   "SPPowerDataType" : [
@@ -487,5 +495,66 @@ func TestSystemPowerJSONReusedAcrossBatteryAndThermal(t *testing.T) {
 	_ = collectThermalWith(sb)
 	if got := profilerCalls.Load(); got != 1 {
 		t.Fatalf("expected 1 system_profiler call across battery and thermal, got %d", got)
+	}
+}
+
+func TestParsePMSetAttached(t *testing.T) {
+	got := parsePMSet("-InternalBattery-0 (id=1) 80%; AC attached; not charging present: true", "", 0, 0)
+	if len(got) != 1 || got[0].Status != "AC attached" {
+		t.Fatalf("lost multi-word power state: %+v", got)
+	}
+}
+
+func TestParsePMSetInternalBatteryMetadataStaysOffUPS(t *testing.T) {
+	cases := []struct {
+		name     string
+		raw      string
+		internal int
+		ups      int
+	}{
+		{
+			name: "internal then ups",
+			raw: `-InternalBattery-0 (id=1) 65%; discharging; 2:15 remaining present: true
+ -UPS-0 (id=2) 100%; charged; present: true`,
+			internal: 0,
+			ups:      1,
+		},
+		{
+			name: "ups then internal",
+			raw: ` -UPS-0 (id=2) 100%; charged; present: true
+ -InternalBattery-0 (id=1) 65%; discharging; 2:15 remaining present: true`,
+			internal: 1,
+			ups:      0,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parsePMSet(tc.raw, "Normal", 42, 96)
+			if len(got) != 2 {
+				t.Fatalf("expected 2 entries, got %+v", got)
+			}
+			if b := got[tc.internal]; b.Health != "Normal" || b.CycleCount != 42 || b.Capacity != 96 {
+				t.Fatalf("internal battery lost health metadata: %+v", b)
+			}
+			if u := got[tc.ups]; u.Health != "" || u.CycleCount != 0 || u.Capacity != 0 {
+				t.Fatalf("UPS inherited internal battery metadata: %+v", u)
+			}
+		})
+	}
+}
+
+func TestParsePMSetZeroChargeAndInvalidReadings(t *testing.T) {
+	got := parsePMSet(`-UPS-0 (id=1) --%; discharging; 1:10 remaining present: true
+ -InternalBattery-0 (id=2) 0%; charging; (no estimate) present: true
+ -UPS-1 (id=3) 75%; discharging; 0:30 remaining present: true`, "Normal", 42, 96)
+	if len(got) != 2 {
+		t.Fatalf("want the empty internal battery and valid UPS, got %+v", got)
+	}
+	if b := got[0]; b.Percent != 0 || b.Status != "charging" || b.TimeLeft != "" || b.CycleCount != 42 {
+		t.Errorf("zero-charge battery = %+v", b)
+	}
+	if b := got[1]; b.Percent != 75 || b.TimeLeft != "0:30" {
+		t.Errorf("following UPS = %+v", b)
 	}
 }

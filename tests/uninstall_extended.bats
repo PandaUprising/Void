@@ -744,6 +744,41 @@ EOF
     [[ "$output" != *"Creator Tools"* ]]
 }
 
+@test "match_apps_by_name does not match trailing words of an unquoted missing path (#2581)" {
+    run /bin/bash --noprofile --norc << 'EOF'
+set -euo pipefail
+selected_apps=()
+apps_data=(
+	"1000|/Applications/Pages.app|Pages|com.apple.iWork.Pages|460 MB|1000000|471040"
+	"1001|/Applications/Pages Creator Studio.app|Pages|com.apple.Pages|600 MB|1000001|614400"
+	"1002|/Applications/Creator Tools.app|Creator Tools|com.example.creator|5 MB|1000002|5120"
+)
+void_terminal_safe_text() { printf '%s' "$1"; }
+source "$PROJECT_ROOT/tests/test_match_apps_helper.sh"
+match_apps_by_name "/Applications/Page" "Creator" "Studio.app"
+echo "missing_abs=${#selected_apps[@]}"
+match_apps_by_name "~/Missing" "Creator" "Tool.app"
+echo "missing_home=${#selected_apps[@]}"
+match_apps_by_name "/Applications/Pages.app" "Creator Tools"
+echo "mixed_valid=${#selected_apps[@]}|${selected_apps[0]-}::${selected_apps[1]-}"
+match_apps_by_name "/Applications/Missing.app/" "Creator Tools"
+echo "mixed_missing=${#selected_apps[@]}|${selected_apps[0]-}"
+match_apps_by_name "/Applications/Page" "/Applications/Pages.app"
+echo "two_paths=${#selected_apps[@]}|${selected_apps[0]-}"
+EOF
+
+    [ "$status" -eq 0 ] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"No installed application at '/Applications/Page Creator Studio.app'"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"missing_abs=0"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"No installed application at '~/Missing Creator Tool.app'"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"missing_home=0"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"mixed_valid=2|1000|/Applications/Pages.app|"*"::1002|/Applications/Creator Tools.app|"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"No installed application at '/Applications/Missing.app/'"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"mixed_missing=1|1002|/Applications/Creator Tools.app|"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"No installed application at '/Applications/Page'"* ]] || { printf '%s\n' "$output"; return 1; }
+    [[ "$output" == *"two_paths=1|1000|/Applications/Pages.app|"* ]]
+}
+
 @test "match_apps_by_name selects none of several apps a joined multi-word name fits" {
     run /bin/bash --noprofile --norc << 'EOF'
 set -euo pipefail
@@ -1945,8 +1980,7 @@ batch_uninstall_applications() {
     rmdir "$HOME/Applications/FirstApp.app"
     fingerprint_state="after"
 }
-uninstall_normalize_size_display() { printf '%s\n' "$1"; }
-uninstall_normalize_last_used_display() { printf '%s\n' "$1"; }
+uninstall_app_is_steam_launcher() { return 1; }
 scan_applications() {
     local scan_count
     scan_count=$(cat "$scan_state_file")
@@ -2013,8 +2047,7 @@ select_apps_for_uninstall() {
 }
 batch_uninstall_applications() { :; }
 uninstall_app_inventory_fingerprint() { printf 'stable\n'; }
-uninstall_normalize_size_display() { printf '%s\n' "$1"; }
-uninstall_normalize_last_used_display() { printf '%s\n' "$1"; }
+uninstall_app_is_steam_launcher() { return 1; }
 get_display_width() { printf '%s\n' "${#1}"; }
 truncate_by_display_width() { printf '%s\n' "$1"; }
 void_tty_is_foreground() { return 0; }
@@ -2533,7 +2566,7 @@ load_applications() {
 is_homebrew_available() { return 1; }
 get_brew_cask_name() { return 1; }
 # Stubbed so the size column never probes a real /Applications bundle.
-uninstall_normalize_size_display() { local s="${1:-}"; [[ -z "$s" || "$s" == "0" || "$s" == "Unknown" ]] && echo "N/A" || echo "$s"; }
+uninstall_app_is_steam_launcher() { return 1; }
 
 # Force text mode by simulating a TTY for stdout via /dev/tty redirect not
 # available in bats; instead pipe through a wrapper that fakes -t 1. Simplest:
@@ -2581,7 +2614,7 @@ load_applications() {
 }
 is_homebrew_available() { return 1; }
 get_brew_cask_name() { return 1; }
-uninstall_normalize_size_display() { echo "$1"; }
+uninstall_app_is_steam_launcher() { return 1; }
 main --list
 DRIVER
 
@@ -2639,7 +2672,7 @@ load_applications() {
 is_homebrew_available() { return 1; }
 get_brew_cask_name() { return 1; }
 # Stubbed so the size column never probes a real /Applications bundle.
-uninstall_normalize_size_display() { local s="${1:-}"; [[ -z "$s" || "$s" == "0" || "$s" == "Unknown" ]] && echo "N/A" || echo "$s"; }
+uninstall_app_is_steam_launcher() { return 1; }
 
 main --list
 INNER
@@ -2912,7 +2945,7 @@ load_applications() {
 is_homebrew_available() { return 1; }
 get_brew_cask_name() { return 1; }
 # Stubbed so the size column never probes a real /Applications bundle.
-uninstall_normalize_size_display() { local s="${1:-}"; [[ -z "$s" || "$s" == "0" || "$s" == "Unknown" ]] && echo "N/A" || echo "$s"; }
+uninstall_app_is_steam_launcher() { return 1; }
 
 main --list
 INNER
@@ -2952,6 +2985,7 @@ get_brew_cask_name() { printf '%s' "visual-studio-code"; return 0; }
 # Keep the listing snapshot off the real Caskroom and PATH brew.
 _void_brew_prepare_batch_inventory() { :; }
 uninstall_normalize_size_display() { local s="${1:-}"; [[ -z "$s" || "$s" == "0" || "$s" == "Unknown" ]] && echo "N/A" || echo "$s"; }
+uninstall_app_is_steam_launcher() { return 1; }
 
 main --list
 INNER
@@ -2986,7 +3020,7 @@ load_applications() {
         apps_data+=("$epoch|$app_path|$app_name|$bundle_id|$size|$last_used|${size_kb:-0}")
     done < "$1"
 }
-uninstall_normalize_size_display() { echo "$1"; }
+uninstall_app_is_steam_launcher() { return 1; }
 mkdir -p "$HOME/Caskroom/bee/1.0/Bee.app"
 _void_brew_caskroom_roots() {
     echo room >> "$HOME/room-scans"
@@ -4985,4 +5019,28 @@ INNER
     [ "$status" -eq 0 ] || return 1
     [[ "$output" == *"dry_run=1 delete_mode=trash data=own debug=0"* ]] || return 1
     [[ "$output" == *$'name=<--list>\nname=<--help>\nname=<--permanent>\nname=<--with-data>\nname=<--debug>\nname=<Two words>\nname=<-->'* ]]
+}
+
+@test "selected summary formats sizes once per row in the caller and preserves the selection" {
+    run env HOME="$HOME" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/bin/uninstall.sh"
+trap - EXIT INT TERM
+tput() { echo 96; }
+uninstall_app_is_steam_launcher() {
+    printf '%s:%s\n' "$BASH_SUBSHELL" "${1##*/}" >> "$HOME/probes"
+    [[ "$1" == */Game.app ]]
+}
+selected_apps=(
+    "1|$HOME/Tools.app|工具|org.test.tools|Unknown|Never|0"
+    "2|$HOME/Game.app|Écran|org.test.game|1MB|2 days ago|1024"
+)
+before=$(declare -p selected_apps)
+_uninstall_print_selected_summary "Selected" > "$HOME/rows"
+[[ "$(declare -p selected_apps)" == "$before" ]] || exit 1
+grep -Eq '工具 +N/A +[|] +Last: Unknown$' "$HOME/rows" || exit 1
+grep -Eq 'Écran +N/A \(Steam-managed\) +[|] +Last: 2d ago$' "$HOME/rows" || exit 1
+diff -u <(printf '0:Tools.app\n0:Game.app\n') "$HOME/probes"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }

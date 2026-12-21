@@ -1178,6 +1178,27 @@ EOF
     grep -Fq "] [clean] SKIPPED $victim (protected)" "$oplog" || { cat "$oplog"; return 1; }
 }
 
+@test "a read-only log directory reports only the audit warning during preview" {
+    local preview_home="$SANDBOX/preview-home"
+    local logs="$preview_home/Library/Logs/void"
+    mkdir -p "$logs"
+    chmod 0500 "$logs"
+
+    run env HOME="$preview_home" VOID_DRY_RUN=1 VO_NO_OPLOG=0 /bin/bash --noprofile --norc <<EOF
+$(prelude)
+log_operation_session_start clean
+log_operation clean SKIPPED /tmp/preview
+log_operation_session_end clean 0 0
+EOF
+
+    chmod 0700 "$logs"
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [ "${#lines[@]}" -eq 1 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"audit log unavailable"*"operations.log"* ]] || return 1
+    [ ! -e "$logs/void.log" ]
+    [ ! -e "$logs/operations.log" ]
+}
+
 @test "an unwritable operations.log warns once instead of failing silently" {
     local oplog_home="$SANDBOX/readonly-oplog-home"
     mkdir -p "$oplog_home/Library/Logs/void"
@@ -1984,6 +2005,58 @@ EOF
     [ "$status" -eq 0 ]
 }
 
+@test "void_delete refuses directory swaps at the end of sizing before sink dispatch" {
+    local kind victim
+    for kind in unchanged symlink directory; do
+        victim="$SANDBOX/$kind"
+        mkdir "$victim" || return 1
+        printf 'original\n' > "$victim/data" || return 1
+
+        run /bin/bash --noprofile --norc -s -- "$PROJECT_ROOT" "$victim" "$kind" <<'EOF'
+set -euo pipefail
+source "$1/lib/core/common.sh"
+victim=$2
+kind=$3
+expected=$(void_deletion_identity "$victim")
+get_path_size_kb() {
+    printf '17\n'
+    [[ "$kind" != unchanged ]] || return 0
+    mv "$1" "$1.original" || return 1
+    if [[ "$kind" == symlink ]]; then
+        ln -s "$1.original" "$1"
+    else
+        mkdir "$1" || return 1
+        printf 'replacement\n' > "$1/data" || return 1
+        # Keep the timestamp identical so only the inode distinguishes the directories.
+        touch -r "$1.original" "$1"
+    fi
+}
+safe_remove() { echo directory >> "$victim.sinks"; }
+safe_remove_symlink() { echo symlink >> "$victim.sinks"; }
+_void_move_to_trash() { echo trash >> "$victim.sinks"; }
+
+export VOID_DELETE_MODE=permanent
+void_delete "$victim" false "$expected"
+EOF
+        if [[ "$kind" == unchanged ]]; then
+            [ "$status" -eq 0 ] || return 1
+            [ "$(cat "$victim.sinks")" = directory ] || return 1
+            continue
+        fi
+        [ "$status" -eq 1 ] || return 1
+        grep -Fq $'\tpermanent\t17\tidentity-changed\t'"$victim" "$VOID_DELETE_LOG" || return 1
+        [ ! -e "$victim.sinks" ] || return 1
+        [ "$(cat "$victim.original/data")" = original ] || return 1
+        if [[ "$kind" == symlink ]]; then
+            [ "$(readlink "$victim")" = "$victim.original" ] || return 1
+        else
+            [ ! -L "$victim" ] || return 1
+            [ "$(cat "$victim/data")" = replacement ] || return 1
+        fi
+    done
+}
+
+@test "void_delete never binds a replacement installed during identity snapshot" {
 @test "void_delete never binds a replacement installed during identity snapshot" {
     local victim="$SANDBOX/snapshot-race.app"
     mkdir -p "$victim"

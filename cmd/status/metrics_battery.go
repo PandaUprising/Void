@@ -79,9 +79,9 @@ func collectBatteriesWith(sb *smartBatteryReader) (batts []BatteryStatus, err er
 
 func parsePMSet(raw string, health string, cycles int, capacity int) []BatteryStatus {
 	var out []BatteryStatus
-	var timeLeft string
 
 	for line := range strings.Lines(raw) {
+		var timeLeft string
 		// Time remaining.
 		if strings.Contains(line, "remaining") {
 			parts := strings.Fields(line)
@@ -109,6 +109,12 @@ func parsePMSet(raw string, health string, cycles int, capacity int) []BatterySt
 					found = true
 					if i+1 < len(fields) {
 						status = strings.TrimSuffix(fields[i+1], ";")
+						// Preserve multi-word states such as "AC attached".
+						if _, rest, ok := strings.Cut(line, "%;"); ok {
+							if state, _, complete := strings.Cut(rest, ";"); complete && strings.TrimSpace(state) != "" {
+								status = strings.TrimSpace(state)
+							}
+						}
 					}
 				}
 				break
@@ -118,14 +124,19 @@ func parsePMSet(raw string, health string, cycles int, capacity int) []BatterySt
 			continue
 		}
 
-		out = append(out, BatteryStatus{
-			Percent:    percent,
-			Status:     status,
-			TimeLeft:   timeLeft,
-			Health:     health,
-			CycleCount: cycles,
-			Capacity:   capacity,
-		})
+		batt := BatteryStatus{
+			Percent:  percent,
+			Status:   status,
+			TimeLeft: timeLeft,
+		}
+		// Health, cycle count, and max capacity come from the Mac's internal
+		// battery probes and must not be copied onto external UPS entries.
+		if strings.HasPrefix(strings.TrimLeft(line, " \t-"), "InternalBattery") {
+			batt.Health = health
+			batt.CycleCount = cycles
+			batt.Capacity = capacity
+		}
+		out = append(out, batt)
 	}
 	return out
 }

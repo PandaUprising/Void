@@ -608,6 +608,15 @@ SH
     _write_launch_agent_fixture com.example.noderedirect "" "$bin/node" --redirect-warnings "$missing" "$opt/live.sh"
     _write_launch_agent_fixture com.example.fishout "" "$bin/fish" -o "$missing" "$opt/live.sh"
     _write_launch_agent_fixture com.example.npmcache "" "$bin/npm" --cache "$missing" run start
+    # macOS env accepts -iu as -i followed by -u and its operand.
+    _write_launch_agent_fixture com.example.envcluster "" /usr/bin/env -iu "$missing" "$bin/node" "$opt/live.sh"
+    _write_launch_agent_fixture com.example.envdash "" /usr/bin/env -- -S/env "$missing=1" /usr/bin/true
+    _write_launch_agent_fixture com.example.envassign "" /usr/bin/env NAME=value -S/env "$missing=1" /usr/bin/true
+    _write_launch_agent_fixture com.example.envdasheq "" /usr/bin/env -- -S=x /usr/bin/env "$missing=1" /usr/bin/true
+    _write_launch_agent_fixture com.example.envassigneq "" /usr/bin/env NAME=value -S=x /usr/bin/env "$missing=1" /usr/bin/true
+    _write_launch_agent_fixture com.example.envnested "" /usr/bin/env /usr/bin/env "$missing=1" /usr/bin/true
+    _write_launch_agent_fixture com.example.envunknown "" /usr/bin/env --argv0 "$missing" "$bin/node" "$opt/live.sh"
+    _write_launch_agent_fixture com.example.envsplitquote "" /usr/bin/env -S "'$missing" "$opt/live.sh"
     _write_launch_agent_fixture com.example.uvcache "" /usr/bin/env uv --cache-dir "$missing" run "$opt/live.sh"
     _write_launch_agent_fixture com.example.bashstdin "" "$bin/bash" -s "$missing"
     _write_launch_agent_fixture com.example.pythondash "" "$bin/python3" - "$missing"
@@ -662,10 +671,13 @@ SH
     _drop_case "$bin/java" -Xmx1g -Dkey=value -jar
     _drop_case "$bin/node" --no-warnings --max-old-space-size=64
     _drop_case /usr/bin/open -n -g -a
+    _drop_case /usr/bin/env -i --
 
     _scan_launch_agent_claims "$agent_home"
     [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-    _assert_launch_agent_claims "$output" keep com.example.noderedirect com.example.fishout \
+    _assert_launch_agent_claims "$output" keep com.example.envnested com.example.envdasheq com.example.envassigneq \
+        com.example.envdash com.example.envassign com.example.noderedirect com.example.fishout \
+        com.example.envcluster com.example.envunknown com.example.envsplitquote \
         com.example.npmcache com.example.uvcache com.example.bashstdin com.example.pythondash \
         com.example.perlcode com.example.pythonmodule com.example.pythonmodulearg \
         com.example.bashcluster com.example.openunknown com.example.openargs \
@@ -5519,4 +5531,25 @@ source "$PROJECT_ROOT/lib/clean/apps.sh"
 scan_installed_apps "$INSTALLED_OUT"
 EOF
     [ "$status" -ne 0 ]
+}
+
+@test "scan_installed_apps indexes real bundles but skips broken and cyclic app links" {
+    local fixture="$BATS_TEST_TMPDIR/home" apps="$BATS_TEST_TMPDIR/home/Applications"
+    mkdir -p "$fixture/bin" "$apps/Real.app/Contents"
+    /usr/bin/plutil -create xml1 "$apps/Real.app/Contents/Info.plist"
+    /usr/bin/plutil -insert CFBundleIdentifier -string com.example.real "$apps/Real.app/Contents/Info.plist"
+    ln -s "$fixture/Missing.app" "$apps/Broken.app"
+    ln -s Loop.app "$apps/Loop.app"
+
+    # Keep the real find predicates for the fixture and exclude host inventories.
+    cat > "$fixture/bin/find" <<'SH'
+#!/bin/sh
+[ "$1" = "$HOME/Applications" ] || exit 0
+exec /usr/bin/find "$@"
+SH
+    printf '#!/bin/sh\nexit 0\n' > "$fixture/bin/lsappinfo"
+    chmod +x "$fixture/bin/find" "$fixture/bin/lsappinfo"
+    _scan_launch_agent_claims "$fixture" PATH="$fixture/bin:$PATH"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$fixture/installed.txt")" = com.example.real ]
 }

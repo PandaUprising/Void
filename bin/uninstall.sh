@@ -146,17 +146,6 @@ uninstall_normalize_size_display() {
     echo "$__void_display"
 }
 
-uninstall_normalize_last_used_display() {
-    local last_used="${1:-}"
-    local display
-    display=$(format_last_used_summary "$last_used")
-    if [[ -z "$display" || "$display" == "Never" ]]; then
-        echo "Unknown"
-        return 0
-    fi
-    echo "$display"
-}
-
 # Batch-query kMDItemPhysicalSize for a slice of existing .app paths.
 # Writes one integer KB line per input path (0 for (null) or <=0) to out_file.
 # Returns 0 only when every path in every chunk aligned cleanly; propagates
@@ -2268,10 +2257,34 @@ match_apps_by_name() {
         # An unquoted path with spaces arrives as several words; matching
         # "Creator" alone would take "Pages Creator Studio" by substring.
         local joined_path_idx=""
-        if uninstall_query_is_path "${search_terms[0]}" &&
-            joined_path_idx=$(uninstall_app_index_for_path "${search_terms[*]}"); then
-            selected_apps=("${apps_data[$joined_path_idx]}")
-            return 0
+        if uninstall_query_is_path "${search_terms[0]}"; then
+            if joined_path_idx=$(uninstall_app_index_for_path "${search_terms[*]}"); then
+                selected_apps=("${apps_data[$joined_path_idx]}")
+                return 0
+            fi
+            # A missing unquoted path with spaces must not fall through and
+            # match its trailing words as app names by substring (#2581).
+            # Keep mixed calls (complete .app path + name, or several paths)
+            # on the per-argument loop below.
+            local first_path_term="${search_terms[0]}"
+            while [[ "$first_path_term" == */ && "$first_path_term" != "/" ]]; do
+                first_path_term="${first_path_term%/}"
+            done
+            if [[ "$first_path_term" != *.[aA][pP][pP] ]] &&
+                ! uninstall_app_index_for_path "${search_terms[0]}" > /dev/null; then
+                local trailing_has_path=false trailing_term
+                for trailing_term in "${search_terms[@]:1}"; do
+                    if uninstall_query_is_path "$trailing_term"; then
+                        trailing_has_path=true
+                        break
+                    fi
+                done
+                if [[ "$trailing_has_path" == "false" ]]; then
+                    # %s, not echo -e: a typed \c would cut the line short.
+                    printf '%b %s\n' "${YELLOW}Warning:${NC}" "No installed application at '${search_terms[*]}'"
+                    return 0
+                fi
+            fi
         fi
         local every_word_exact=true
         local word word_lower word_hit word_idx
@@ -2539,7 +2552,7 @@ uninstall_list_apps() {
             local source_label="App"
             [[ -n "$cask" ]] && source_label="Homebrew"
             local size_display
-            size_display=$(uninstall_normalize_size_display "$size" "$app_path")
+            uninstall_normalize_size_display_into size_display "$size" "$app_path"
             if [[ $first -eq 1 ]]; then
                 first=0
                 printf '\n'
@@ -2588,7 +2601,7 @@ uninstall_list_apps() {
         fi
         local uninstall_name="${cask:-$app_name}"
         local size_display
-        size_display=$(uninstall_normalize_size_display "$size" "$app_path")
+        uninstall_normalize_size_display_into size_display "$size" "$app_path"
 
         # Truncate by display columns, then adjust printf width for CJK.
         # printf counts bytes (LC_ALL=C), but CJK chars are 3 bytes yet only
@@ -2648,18 +2661,23 @@ _uninstall_print_selected_summary() {
     local max_name_display_width=0
     local max_size_width=0
     local max_last_width=0
-    local selected_app
+    local selected_app app_path app_name size last_used size_display last_display
+    local -a row_widths=()
     for selected_app in "${selected_apps[@]}"; do
         IFS='|' read -r _ app_path app_name _ size last_used _ <<< "$selected_app"
-        app_name=$(_uninstall_display_text "$app_name")
+        void_terminal_safe_text_into app_name "$app_name"
+        row_names+=("$app_name")
         local name_width
-        name_width=$(get_display_width "$app_name")
+        _void_get_display_width_into name_width "$app_name"
         [[ $name_width -gt $max_name_display_width ]] && max_name_display_width=$name_width
-        local size_display
-        size_display=$(uninstall_normalize_size_display "$size" "$app_path")
+        uninstall_normalize_size_display_into size_display "$size" "$app_path"
         [[ ${#size_display} -gt $max_size_width ]] && max_size_width=${#size_display}
-        local last_display
-        last_display=$(uninstall_normalize_last_used_display "$last_used")
+        _void_format_last_used_summary_into last_display "$last_used"
+        if [[ -z "$last_display" || "$last_display" == "Never" ]]; then
+            last_display="Unknown"
+        fi
+        row_sizes+=("$size_display")
+        row_lasts+=("$last_display")
         [[ ${#last_display} -gt $max_last_width ]] && max_last_width=${#last_display}
     done
     ((max_size_width < 5)) && max_size_width=5
@@ -2687,37 +2705,22 @@ _uninstall_print_selected_summary() {
 
     max_name_display_width=0
 
-    for selected_app in "${selected_apps[@]}"; do
-        IFS='|' read -r _ app_path app_name _ size last_used _ <<< "$selected_app"
-        app_name=$(_uninstall_display_text "$app_name")
-
-        local display_name
-        display_name=$(truncate_by_display_width "$app_name" "$name_trunc_limit")
-
-        local current_width
-        current_width=$(get_display_width "$display_name")
+    local i current_width
+    for ((i = 0; i < selection_count; i++)); do
+        _void_truncate_by_display_width_into app_name "${row_names[$i]}" "$name_trunc_limit"
+        row_names[i]="$app_name"
+        _void_get_display_width_into current_width "$app_name"
+        row_widths+=("$current_width")
         [[ $current_width -gt $max_name_display_width ]] && max_name_display_width=$current_width
-
-        local size_display
-        size_display=$(uninstall_normalize_size_display "$size" "$app_path")
-
-        local last_display
-        last_display=$(uninstall_normalize_last_used_display "$last_used")
-
-        row_names+=("$display_name")
-        row_sizes+=("$size_display")
-        row_lasts+=("$last_display")
     done
 
     ((max_name_display_width < 16)) && max_name_display_width=16
 
-    local i
     for ((i = 0; i < selection_count; i++)); do
         local name_cell="${row_names[$i]}"
         local size_cell="${row_sizes[$i]}"
         local last_cell="${row_lasts[$i]}"
-        local name_display_width
-        name_display_width=$(get_display_width "$name_cell")
+        local name_display_width="${row_widths[$i]}"
 
         # Get byte count for printf width calculation
         local old_lc="${LC_ALL:-}"
