@@ -343,6 +343,33 @@ python3 scripts/make_release.py --dmg Void.dmg --dry-run
 Version numbers come from `VERSION` for the first release (`V1.0.0`); later
 releases bump according to `release_type`. Edit `VERSION` to skip ahead.
 
+## Upstream updates
+
+Void tracks [Mole](https://github.com/tw93/Mole) with a GitHub Actions workflow
+that runs every Monday at 06:17 UTC and on demand:
+
+```bash
+gh workflow run upstream-sync.yml
+```
+
+Or from the **Actions** tab: *upstream-sync* → **Run workflow**. The workflow
+runs on `macos-latest`, merges `tw93/Mole` `main` with
+`scripts/sync_upstream.py`, runs `./scripts/check.sh --no-format`,
+`./scripts/test.sh` and `./build.sh`, then pushes the branch
+`automation/upstream-sync` and opens or updates a pull request for review.
+
+The merge keeps Void's version when both sides changed the same lines, always
+keeps Void's `README.md` and `scripts/check.sh`, keeps files Void deleted
+deleted (including new files in the tooling Void removed), and renames new
+upstream `mole_*`, `MO_*` and `MOLE_*` names to Void naming. If Go sources
+changed, it also rebuilds `prebuilt/darwin-arm64/`.
+
+To let the workflow open pull requests, enable **Allow GitHub Actions to create
+and approve pull requests** in **Settings → Actions → General → Workflow
+permissions**. Run the script locally from a clean `main` checkout with
+`python3 scripts/sync_upstream.py`; it leaves the merge on
+`automation/upstream-sync` without pushing.
+
 ## Credits and licence
 
 Void is a fork of [Mole](https://github.com/tw93/Mole) by Tw93. The engine,
