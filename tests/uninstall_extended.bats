@@ -2984,7 +2984,6 @@ is_homebrew_available() { return 0; }
 get_brew_cask_name() { printf '%s' "visual-studio-code"; return 0; }
 # Keep the listing snapshot off the real Caskroom and PATH brew.
 _void_brew_prepare_batch_inventory() { :; }
-uninstall_normalize_size_display() { local s="${1:-}"; [[ -z "$s" || "$s" == "0" || "$s" == "Unknown" ]] && echo "N/A" || echo "$s"; }
 uninstall_app_is_steam_launcher() { return 1; }
 
 main --list

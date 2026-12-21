@@ -2057,7 +2057,6 @@ EOF
 }
 
 @test "void_delete never binds a replacement installed during identity snapshot" {
-@test "void_delete never binds a replacement installed during identity snapshot" {
     local victim="$SANDBOX/snapshot-race.app"
     mkdir -p "$victim"
     printf 'original\n' > "$victim/data"
