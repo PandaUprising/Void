@@ -21,23 +21,26 @@ jobs:
     permissions:
       contents: write       # update upstream.json on the badges branch
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
       - name: Compare main with upstream Mole
         id: compare
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          behind=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...tw93/Mole:main" --jq '.ahead_by')
-          case "$behind" in
-            ''|*[!0-9]*) echo "Bad compare result: $behind"; exit 1 ;;
-          esac
+          git fetch --quiet --no-tags https://github.com/tw93/Mole.git main
+          behind=$(git rev-list --count HEAD..FETCH_HEAD)
           echo "behind=$behind" >> "$GITHUB_OUTPUT"
           echo "Void main is $behind commit(s) behind tw93/Mole main."
 
       - uses: actions/checkout@v4
         with:
           ref: badges
+          path: badge
 
       - name: Write the badge JSON and push it
+        working-directory: badge
         env:
           BEHIND: ${{ steps.compare.outputs.behind }}
         run: |
