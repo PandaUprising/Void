@@ -11,6 +11,7 @@
 ![Apple Silicon](https://img.shields.io/badge/arch-arm64-3b6f9f)
 ![Swift 6](https://img.shields.io/badge/Swift-6-f05732?logo=swift&logoColor=white)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+[![Upstream sync status](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FPandaUprising%2FVoid%2Fbadges%2Fupstream.json)](https://github.com/PandaUprising/Void/compare/main...tw93:Mole:main)
 
 </div>
 
@@ -364,6 +365,11 @@ Void's version when both sides changed the same lines, always keeps Void's
 `README.md` and `scripts/check.sh`, and keeps files Void deleted deleted
 (including new files in the tooling Void removed). If Go sources changed, it
 also rebuilds `prebuilt/darwin-arm64/`.
+
+The **upstream** badge at the top of this README shows `synced` when `main` has
+every commit from `tw93/Mole` `main`, or how many upstream commits are still
+missing. The `upstream-status` workflow updates it every 6 hours, on every push
+to `main`, and on demand. It writes `upstream.json` to the `badges` branch.
 
 To let the workflow open pull requests, enable **Allow GitHub Actions to create
 and approve pull requests** in **Settings → Actions → General → Workflow

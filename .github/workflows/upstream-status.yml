@@ -1,0 +1,64 @@
+name: upstream-status
+
+# Keeps the upstream badge in README.md current. The badge reads upstream.json
+# from the orphan `badges` branch through the shields.io endpoint API.
+on:
+  schedule:
+    # Every 6 hours at :17 UTC, away from the top of the hour.
+    - cron: "17 */6 * * *"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: upstream-status
+  cancel-in-progress: false
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # update upstream.json on the badges branch
+    steps:
+      - name: Compare main with upstream Mole
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          behind=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...tw93/Mole:main" --jq '.ahead_by')
+          case "$behind" in
+            ''|*[!0-9]*) echo "Bad compare result: $behind"; exit 1 ;;
+          esac
+          echo "behind=$behind" >> "$GITHUB_OUTPUT"
+          echo "Void main is $behind commit(s) behind tw93/Mole main."
+
+      - uses: actions/checkout@v4
+        with:
+          ref: badges
+
+      - name: Write the badge JSON and push it
+        env:
+          BEHIND: ${{ steps.compare.outputs.behind }}
+        run: |
+          if [ "$BEHIND" = "0" ]; then
+            message="synced"
+            color="brightgreen"
+          elif [ "$BEHIND" = "1" ]; then
+            message="1 commit behind"
+            color="orange"
+          else
+            message="$BEHIND commits behind"
+            color="orange"
+          fi
+          jq -n --arg msg "$message" --arg color "$color" \
+            '{schemaVersion: 1, label: "upstream", message: $msg, color: $color}' > upstream.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add upstream.json
+          if git diff --cached --quiet; then
+            echo "Badge already says: $message"
+            exit 0
+          fi
+          git commit -m "Update upstream sync badge: $message"
+          git push
