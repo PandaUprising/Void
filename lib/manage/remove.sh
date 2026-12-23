@@ -152,7 +152,7 @@ _remove_config_dir() {
         if declare -f is_homebrew_install > /dev/null 2>&1 && is_homebrew_install; then
             candidate=""
         elif [[ "${candidate%/}" == "${launcher%/*}" &&
-            -f "$candidate/AGENTS.md" && -f "$candidate/go.mod" &&
+            -f "$candidate/Package.swift" && -f "$candidate/go.mod" &&
             ! -f "$candidate/install_channel" && ! -f "$candidate/.helper_install_incomplete" ]]; then
             candidate=""
         fi

@@ -44,7 +44,7 @@ SKIP_NEW_PATTERNS = (
     r"^(AGENTS\.md|CONTRIBUTING\.md|CONTRIBUTORS\.svg|SECURITY\.md|SECURITY_AUDIT\.md|SYNC\.md|TRADEMARK\.md|flake\.lock|gemini-extension\.json|llms\.txt)$",
     r".*\.nix$",
     r"^scripts/(audit_.*|check_guidance_budget\.py|check_source_bans\.py|release_.*|risk_tier\.py|test_nix_package\.py)$",
-    r"^tests/(audit_.*|test_audit_.*|release_.*|scripts\.bats|.*ledger.*|.*risk_tier.*|.*guidance_budget.*|.*skill_commands.*|.*destructive_sink.*|.*source_bans.*|.*nix.*)$",
+    r"^tests/(audit_.*|test_audit_.*|release_.*|scripts\.bats|format_on_edit_hook\.bats|.*ledger.*|.*risk_tier.*|.*guidance_budget.*|.*skill_commands.*|.*destructive_sink.*|.*source_bans.*|.*nix.*)$",
 )
 SKIP_NEW_RES = tuple(re.compile(pattern) for pattern in SKIP_NEW_PATTERNS)
 

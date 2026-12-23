@@ -344,6 +344,9 @@ if command -v bats > /dev/null 2>&1 && [ -d "tests" ]; then
     if [[ "${VOID_TEST_TIMING:-0}" == "1" ]]; then
         bats_opts+=("--timing")
     fi
+    if grep -q -- "--print-output-on-failure" <<< "$bats_help"; then
+        bats_opts+=("--print-output-on-failure")
+    fi
 
     # Per-file timings. Parallel TAP output cannot be attributed back to a file,
     # so one slow file is invisible until it dominates the whole run. The JUnit
