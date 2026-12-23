@@ -32,9 +32,9 @@ it is doing.
 
 ## Launch film
 
-[![Into the Void — the Void launch film](LaunchVideo/photos/hero.jpg)](LaunchVideo/Void-Launch.mp4)
+https://github.com/user-attachments/assets/bea0a8c2-22d6-4782-875c-f0395d4ea9a7
 
-[Play the 18 second launch film](LaunchVideo/Void-Launch.mp4) · [How it was made](LaunchVideo/README.md)
+[Download **Void-Launch.mp4**](LaunchVideo/Void-Launch.mp4) (19 seconds, with sound) · [How it was made](LaunchVideo/README.md)
 
 It is a drawn reconstruction of the app with an original score, not a screen
 recording. All file names, sizes and stats in it are demo content.

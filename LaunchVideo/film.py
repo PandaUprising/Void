@@ -1,4 +1,4 @@
-"""Void launch film: "Into the Void" (18.0 s, 1920x1080, 60 fps, 100 BPM).
+"""Void launch film: "Into the Void" (19.2 s, 1920x1080, 60 fps, 100 BPM).
 
 A drawn reconstruction of Void.app, not a screen recording. All UI is rebuilt
 from the SwiftUI views in Sources/Void/ (VoidStageView, ScanView, SidebarView,
@@ -39,18 +39,18 @@ if str(STAGE_DIR) not in sys.path:
 
 # ------------------------------------------------------------------ timing
 
-SECONDS, FPS = 18.0, 60
+SECONDS, FPS = 19.2, 60
 F_TOTAL = int(round(SECONDS * FPS))
-CUT_TIMES = [0.0, 2.4, 6.0, 10.8, 13.2, 15.6]       # 100 BPM: beat 0.6 s, bar 2.4 s
-CUTS = [int(round(c * FPS)) for c in CUT_TIMES]      # [0, 144, 360, 648, 792, 936]
+CUT_TIMES = [0.0, 2.4, 6.0, 9.6, 12.0, 14.4, 16.8]   # 100 BPM: beat 0.6 s, bar 2.4 s, 8 bars
+CUTS = [int(round(c * FPS)) for c in CUT_TIMES]      # [0, 144, 360, 576, 720, 864, 1008]
 T_PRESS = 5.4          # "Send to Void" click; accent sweep starts here
 T_SWEEP = 5.4
 T_SWEEP_DUR = 0.9
-T_DONE = 10.2          # the run finishes; ring pulse, header changes
-T_UNINSTALL_CLICK = 11.4
+T_DONE = 9.0           # the run finishes; ring pulse, header changes
+T_UNINSTALL_CLICK = 10.5
 T_STATUS = 12.0        # cut inside the feature shot: Uninstall -> Status
-T_RUN_CLICK = 14.4     # "Run" click in the dry-run card
-T_END = 15.6
+T_RUN_CLICK = 15.6     # "Run" click in the dry-run card
+T_END = 16.8
 
 # ------------------------------------------------------------------ colour
 
@@ -135,7 +135,7 @@ def _make_chips():
     vanish = [6.80, 7.04, 7.26]                      # already in flight when the shot opens
     rest = n - 3
     for k in range(rest):
-        vanish.append(7.66 + (10.04 - 7.66) * (k + rnd.uniform(0.15, 0.85)) / rest)
+        vanish.append(7.66 + (8.84 - 7.66) * (k + rnd.uniform(0.15, 0.85)) / rest)
     vanish.sort()
     chips = []
     for i, ((name, mb, items), vt) in enumerate(zip(CHIP_DATA, vanish)):
@@ -824,7 +824,7 @@ def shot_scan(c, t, acc):
     draw_scan(c, t, acc)
 
 
-# ------------------------------------------------------------------ shot 3: the Void stage (6.0 - 10.8)
+# ------------------------------------------------------------------ shot 3: the Void stage (6.0 - 9.6)
 
 def shot_stage(c, t, acc):
     draw_room(c, t, acc, strength=0.80)
@@ -874,7 +874,7 @@ def shot_stage(c, t, acc):
     text(c, f"{items:,} items sent to Void", 960, 888, 21, weight=500, col=MUTED)
 
 
-# ------------------------------------------------------------------ shot 4: Uninstall + Status (10.8 - 13.2)
+# ------------------------------------------------------------------ shot 4: Uninstall (9.6 - 12.0) + Status (12.0 - 14.4)
 
 APPS = [
     # name, version, size text, tile colours, glyph, glyph colour
@@ -945,10 +945,10 @@ def draw_uninstall(c, t, acc):
     rrect(c, bx, fy, bw, fh, 15, stroke=(255, 255, 255), alpha=0.35, sw=1.3)
     label = "Uninstall 1 app" if n_sel == 1 else "Uninstall 2 apps"
     text(c, label, bx + bw / 2, fy + fh / 2, 15.5, weight=700, col=(32, 17, 8))
-    # cursor: glides to the Xcode checkbox and clicks at 11.4 s
-    if t >= 10.86:
-        a_in = span(t, 10.86, 11.0)
-        q = ease(c01((t - 10.90) / 0.40))
+    # cursor: glides to the Xcode checkbox and clicks at 10.5 s
+    if t >= 9.68:
+        a_in = span(t, 9.68, 9.82)
+        q = ease(c01((t - 9.72) / 0.56))
         tx, ty = X + 32 + (CW - 64) - 30, Y + 168 + 32
         cx = mix(1150, tx, q)
         cy = mix(690, ty, q)
@@ -956,6 +956,7 @@ def draw_uninstall(c, t, acc):
         draw_cursor(c, cx, cy, alpha=a_in, press=press)
         if T_UNINSTALL_CLICK <= t < T_UNINSTALL_CLICK + 0.45:
             ripple(c, tx, ty, (t - T_UNINSTALL_CLICK) / 0.45, acc["light"], 10, 58, 0.70, 2.8)
+    glint(c, X, Y, CW, CH, 30, c01((t - 10.98) / 0.70), acc)
 
 
 def _sparkline(c, x, y, w, h, t, col, phase, width=2.6, fill=True):
@@ -1068,6 +1069,7 @@ def draw_status(c, t, acc):
         text(c, name, mx + 20, ry, 15, weight=600 if name == "Void" else 550, col=acc["light"] if name == "Void" else INK, align="l")
         text(c, cpu, mx + CW - 64 - 190, ry, 14, weight=500, col=MUTED, align="r")
         text(c, mem, mx + CW - 64 - 20, ry, 14, weight=500, col=MUTED, align="r")
+    glint(c, X, Y, CW, CH, 30, c01((t - 12.86) / 0.66), acc)
 
 
 def shot_features(c, t, acc):
@@ -1079,7 +1081,7 @@ def shot_features(c, t, acc):
         draw_status(c, t, acc)
 
 
-# ------------------------------------------------------------------ shot 5: safety (13.2 - 15.6)
+# ------------------------------------------------------------------ shot 5: safety (14.4 - 16.8)
 
 def shot_safety(c, t, acc):
     draw_room(c, t, acc, strength=0.80)
@@ -1093,8 +1095,8 @@ def shot_safety(c, t, acc):
     text(c, "Caches, logs and leftovers from removed apps.", X + 94, Y + 72, 13.5, weight=500, col=MUTED, align="l")
     # Run button
     rb_x, rb_y, rb_w, rb_h = X + CW - 134, Y + 34, 104, 44
-    hover = span(t, 14.18, 14.32) * (1 - span(t, 14.4, 14.62))
-    press = sin(pi * c01((t - 14.38) / 0.20)) if 14.38 <= t <= 14.58 else 0.0
+    hover = span(t, 15.38, 15.52) * (1 - span(t, 15.6, 15.82))
+    press = sin(pi * c01((t - 15.58) / 0.20)) if 15.58 <= t <= 15.78 else 0.0
     rrect(c, rb_x, rb_y, rb_w, rb_h, 14, shader=acc_shader(acc, rb_x, rb_y, rb_w, rb_h))
     rrect(c, rb_x, rb_y, rb_w, rb_h, 14, stroke=(255, 255, 255), alpha=0.30 + 0.35 * hover, sw=1.3)
     if hover > 0:
@@ -1118,14 +1120,14 @@ def shot_safety(c, t, acc):
     caps(c, "CONSOLE", cx0 + 74, cy0 + 24, size=10.5, col=MUTED, alpha=0.85)
     text(c, "void clean --dry-run", cx0 + cw0 - 20, cy0 + 24, 12.5, weight=500, col=FAINT, align="r")
     c.drawLine(cx0, cy0 + 46, cx0 + cw0, cy0 + 46, sk.Paint(Color=skcol((255, 255, 255), 0.08), StrokeWidth=1.0))
-    idle_a = 1 - span(t, 14.38, 14.5)
+    idle_a = 1 - span(t, 15.58, 15.70)
     if idle_a > 0.004:
         text(c, "Ready. Press Run to preview this tool.", cx0 + 26, cy0 + 84, 16.5, weight=500, col=FAINT, alpha=0.85 * idle_a, align="l")
     lines = [(T_RUN_CLICK + 0.10, "$ void clean --dry-run", INK, 600, None),
-             (14.66, "Scanning ~/Library/Caches…", MUTED, 500, None),
-             (14.82, "Scanning ~/Library/Logs…", MUTED, 500, None),
-             (14.98, "would remove 4,218 items · 8.6 GB", INK, 600, None),
-             (15.14, "Dry run finished — nothing was deleted.", GOOD, 650, "check")]
+             (15.86, "Scanning ~/Library/Caches…", MUTED, 500, None),
+             (16.02, "Scanning ~/Library/Logs…", MUTED, 500, None),
+             (16.18, "would remove 4,218 items · 8.6 GB", INK, 600, None),
+             (16.34, "Dry run finished — nothing was deleted.", GOOD, 650, "check")]
     ys = [84, 124, 160, 196, 256]
     for (tl, line, col, wt, mark), ly in zip(lines, ys):
         a = span(t, tl, tl + 0.12)
@@ -1144,16 +1146,16 @@ def shot_safety(c, t, acc):
                 text(c, line[2:], cx0 + 44, cy0 + ly + y_off, 17, weight=wt, col=col, alpha=a, align="l")
             else:
                 text(c, line, cx0 + 26, cy0 + ly + y_off, 17, weight=wt, col=col, alpha=a, align="l")
-    glint(c, X, Y, CW, CH, 30, c01((t - 13.46) / 0.66), acc)
-    # cursor: glides to Run and clicks at 14.4 s
-    if t >= 13.42:
-        a_in = span(t, 13.42, 13.58)
-        q = ease(c01((t - 13.50) / 0.72))
+    glint(c, X, Y, CW, CH, 30, c01((t - 14.66) / 0.66), acc)
+    # cursor: glides to Run and clicks at 15.6 s
+    if t >= 14.62:
+        a_in = span(t, 14.62, 14.78)
+        q = ease(c01((t - 14.70) / 0.72))
         tx, ty = rb_x + 52, rb_y + 22
         cx = mix(1128, tx, q)
         cy = mix(520, ty, q)
-        if t > 14.62:
-            dr = ease(c01((t - 14.62) / 0.6))
+        if t > 15.82:
+            dr = ease(c01((t - 15.82) / 0.6))
             cx += 46 * dr
             cy += 26 * dr
         draw_cursor(c, cx, cy, alpha=a_in, press=press)
@@ -1196,7 +1198,7 @@ def shot_safety(c, t, acc):
         text(c, when, RX + RW - 110, ry + 19, 12.5, weight=500, col=FAINT, align="r")
 
 
-# ------------------------------------------------------------------ shot 6: end card (15.6 - 18.0)
+# ------------------------------------------------------------------ shot 6: end card (16.8 - 19.2)
 
 def _orbit(c, cx, cy, r, t, acc, alpha):
     if alpha <= 0.004:
@@ -1263,9 +1265,9 @@ def scene(t, frame):
         shot_scan(c, t, acc)
     elif frame < CUTS[3]:
         shot_stage(c, t, acc)
-    elif frame < CUTS[4]:
-        shot_features(c, t, acc)
     elif frame < CUTS[5]:
+        shot_features(c, t, acc)        # Uninstall 9.6-12.0, Status 12.0-14.4
+    elif frame < CUTS[6]:
         shot_safety(c, t, acc)
     else:
         shot_end(c, t, acc)
@@ -1312,9 +1314,9 @@ def cmd_photos():
         ("hero.jpg", 2.05, False, True),
         ("feature-scan.jpg", 3.70, True, True),
         ("feature-void.jpg", 9.42, True, True),
-        ("feature-uninstall.jpg", 11.88, True, True),
-        ("feature-status.jpg", 12.62, True, True),
-        ("feature-dry-run.jpg", 15.38, True, True),
+        ("feature-uninstall.jpg", 11.30, True, True),
+        ("feature-status.jpg", 13.20, True, True),
+        ("feature-dry-run.jpg", 16.58, True, True),
     ]
     for name, t, silent, hide in shots:
         SILENT_COPY, HIDE_CURSOR = silent, hide

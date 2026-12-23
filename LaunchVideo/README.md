@@ -1,8 +1,10 @@
 # Void launch film — "Into the Void"
 
-18 s · 1920 × 1080 · 60 fps · 100 BPM · stereo sound
+19.2 s · 1920 × 1080 · 60 fps · 100 BPM · stereo sound
 
-[Watch or download **Void-Launch.mp4**](Void-Launch.mp4)
+https://github.com/user-attachments/assets/bea0a8c2-22d6-4782-875c-f0395d4ea9a7
+
+[Download **Void-Launch.mp4**](Void-Launch.mp4)
 
 ![Void launch film, title shot](photos/hero.jpg)
 
@@ -45,7 +47,7 @@ frame is drawn in code with Skia and every sound is synthesized in code.
 - The History rows "Clean 8.6 GB · just now" and "Uninstall Xcode · 2 days ago"
   are demo entries.
 
-**Shortened or simplified for 18 s**
+**Shortened or simplified for 19.2 s**
 - Window and card proportions are scaled up for 1080p. The Void stage fills a
   wide card instead of sitting inside the 980 pt window.
 - The confirmation sheet and the password/Touch ID prompt are not shown. The
@@ -60,17 +62,20 @@ frame is drawn in code with Skia and every sound is synthesized in code.
 
 ## Shots
 
-100 BPM: one beat is 0.6 s, one bar is 2.4 s. Every cut lands on a beat.
+100 BPM: one beat is 0.6 s, one bar is 2.4 s. The film is 8 bars (19.2 s) and
+every cut lands on a beat. The cuts at 0.0, 2.4, 9.6, 12.0, 14.4 and 16.8 s are
+bar lines; 6.0 s is the middle of bar 3. Every shot is one bar (2.4 s), except
+Scan and The Void stage, which are 1.5 bars (3.6 s) each.
 
 | Time (s) | Shot | On-screen copy | Events |
 |---|---|---|---|
 | 0.0–2.4 | Title | **Void** · "Deep clean your Mac." · "MACOS 15.4+ · APPLE SILICON" | Icon springs in on beat 1; two soft ring pulses spread from the icon at 0.92 s and 1.50 s; slow push-in |
 | 2.4–6.0 | Scan start screen | "Scan first. A scan removes nothing." | Two soft glass sheens cross the window (2.84–3.56 s, 4.46–5.12 s); cursor glides in at 4.25 s; hovers and clicks **Send to Void** at 5.4 s; accent sweeps violet → cyan (0.9 s) |
-| 6.0–10.8 | The Void stage | "Watch it go." | 24 chips spiral in and vanish; counter climbs 0 B → **8.6 GB**, 0 → **4,218 items**; 3 chips already in flight at the cut; run finishes at 10.2 s (ring pulse, header becomes "Sent to Void", **View History**) |
-| 10.8–12.0 | Uninstall picker | "Whole apps, gone. Live stats, one click away." | Cursor clicks the Xcode checkbox at 11.4 s; selection goes 1 → 2 apps |
-| 12.0–13.2 | Status | (same headline) | Hard cut on the 12.0 s downbeat (bar 6) to the live view; CPU bars and network lines move |
-| 13.2–15.6 | Dry run + safety | "Dry run everywhere. Nothing runs blind." | A soft glass sheen crosses the console card (13.46–14.12 s); cursor clicks **Run** at 14.4 s; `void clean --dry-run` prints 4,218 items · 8.6 GB and "Dry run finished — nothing was deleted." at 15.14 s |
-| 15.6–18.0 | End card | **Void** · "Deep clean, uninstall, optimize." · "FOR MACOS · FREE AND OPEN SOURCE" · "A fork of Mole · GPL-3.0" | Bell arpeggio, kick and crash on the cut; orbit ring turns |
+| 6.0–9.6 | The Void stage | "Watch it go." | 24 chips spiral in and vanish; counter climbs 0 B → **8.6 GB**, 0 → **4,218 items**; 3 chips already in flight at the cut; run finishes at 9.0 s (ring pulse, header becomes "Sent to Void", **View History**) |
+| 9.6–12.0 | Uninstall picker | "Whole apps, gone. Live stats, one click away." | Cursor glides in at 9.68 s and clicks the Xcode checkbox at 10.5 s; selection goes 1 → 2 apps; a soft glass sheen crosses the sheet (10.98–11.68 s) |
+| 12.0–14.4 | Status | (same headline) | Hard cut on the 12.0 s downbeat (bar 6) to the live view; CPU bars and network lines move; a soft glass sheen crosses the card (12.86–13.52 s) |
+| 14.4–16.8 | Dry run + safety | "Dry run everywhere. Nothing runs blind." | A soft glass sheen crosses the console card (14.66–15.32 s); cursor clicks **Run** at 15.6 s; `void clean --dry-run` prints 4,218 items · 8.6 GB and "Dry run finished — nothing was deleted." at 16.34 s |
+| 16.8–19.2 | End card | **Void** · "Deep clean, uninstall, optimize." · "FOR MACOS · FREE AND OPEN SOURCE" · "A fork of Mole · GPL-3.0" | Bell arpeggio, kick and crash on the cut; orbit ring turns |
 
 **The visual rule.** The black hole is the centre of every shot. The accent
 palette (`accent(t)` in `film.py`) is the only light colour: the room glow, the
@@ -81,44 +86,47 @@ cyan for the rest of the film.
 
 ## Sound
 
-`score.py` writes `audio/score.wav` (48 kHz stereo float, 18.0 s, original and
+`score.py` writes `audio/score.wav` (48 kHz stereo float, 19.2 s, original and
 sample-free, built with `sound_kit.py`):
 
-- 100 BPM, D minor → F major: Dm9 · Bbmaj7 · Fmaj9 · Cadd9 · Dm9 · Bbmaj7 ·
-  Cadd9 (half bar) · Fmaj9 (end card, 2.4 s).
+- 100 BPM, D minor → F major, one chord per bar: Dm9 · Bbmaj7 · Fmaj9 ·
+  Cadd9 · Dm9 · Bbmaj7 · Cadd9 · Fmaj9 (end card, 2.4 s).
 - FM electric piano comping, warm pad, soft bass, brushed kit (kick, rim, hat,
-  shaker), and a lead melody that enters in the second half at 9.9 s.
-- Bell arpeggio + kick + crash on the final chord at 15.6 s.
+  shaker), and a lead melody that enters in the second half at 10.2 s.
+- Bell arpeggio + kick + crash on the final chord at 16.8 s.
 - Foley: hover tick and click at 5.4 s, chime + swoosh for the colour sweep,
   soft "gulp" for each of the 24 chips (panned to where it vanished), chimes
-  for the run finish and the checkbox, tick + swoosh on the Status cut, tick
-  and typing ticks with the dry-run lines, a swell into every cut.
-- `audio/score.wav` is mastered to peak 0.89 and −15.1 dBFS RMS; `stage.finish`
+  for the run finish at 9.0 s and the checkbox at 10.5 s, tick + swoosh on the
+  Status cut at 12.0 s, tick and typing ticks with the dry-run lines
+  (15.6–16.34 s), a swell into every cut.
+- `audio/score.wav` is mastered to peak 0.89 and −14.7 dBFS RMS; `stage.finish`
   then sets the delivered mix to a −14.5 LUFS target with a measured two-pass
-  normalization (measured on the final file: −14.8 LUFS).
+  normalization (measured on the final file: −14.7 LUFS).
 
 ## Checks on the final file
 
 Measured on `Void-Launch.mp4`:
 
-- ffprobe: 1920×1080, 60/1 fps, 1,080 frames, H.264 High yuv420p bt709,
-  AAC-LC stereo 48 kHz, duration 18.000 s, 8,317,304 bytes (8.3 MB, about
-  3.7 Mbit/s).
-- `ebur128` on the final file: integrated −14.8 LUFS (the master target is
-  −14.5 LUFS), true peak −2.1 dBFS, LRA 3.1 LU.
-- `tempo.py --tail 1.2`: median changed area 1.6%. The longest quiet passage
-  is 14.0–15.5 s (1.5 s, mean 0.7%). Other quiet passages: 3.4–4.6 s (0.4%)
-  and 10.8–11.9 s (0.1%). None is longer than 2.5 s.
-- Audio decoded from the final: head is not silent (0.0–0.1 s RMS −14.9 dBFS);
-  tail fades to silence (17.9–18.0 s RMS −90 dBFS).
+- ffprobe: 1920×1080, 60/1 fps, 1,152 frames, H.264 High yuv420p bt709,
+  AAC-LC stereo 48 kHz, duration 19.200 s, 8,469,052 bytes (8.5 MB, about
+  3.5 Mbit/s).
+- `ebur128` on the final file: integrated −14.7 LUFS (the master target is
+  −14.5 LUFS), true peak −2.3 dBFS, LRA 2.4 LU.
+- `tempo.py --tail 1.2`: median changed area 1.4%; under 1% in 46.1% of
+  comparisons and at least 8% in 9.6%. The longest quiet passages are
+  9.6–11.1 s (1.5 s, mean 0.1%), 15.2–16.7 s (1.5 s, mean 0.7%) and
+  3.4–4.6 s (1.2 s, mean 0.4%). None is longer than 2.5 s.
+- Audio decoded from the final: head is not silent (0.0–0.1 s RMS −14.6 dBFS);
+  tail fades to silence (19.1–19.2 s RMS −90 dBFS).
 - Full decode with `ffmpeg -v error -i Void-Launch.mp4 -f null -`: no errors.
-- 23 stills and a contact sheet decoded from the final MP4 and viewed:
-  colours, text fit, arrivals formed at every cut (not fading up from empty).
+- 47 frames decoded from the final MP4 (5 contact sheets and 7 full-size
+  stills) and viewed: colours, text fit, arrivals formed at every cut (not
+  fading up from empty).
 
 **Not checked:** nobody watched or listened to the film live in this
 environment. Motion and sound were checked on stills, measurements and the
 pace report only. The film was not made or tested on macOS; no Swift code was
-changed by this branch. Please play it once.
+changed for it. Please play it once.
 
 ## Rebuild
 
@@ -165,7 +173,7 @@ Feature photos (editorial copy and cursor hidden through `SILENT_COPY` and
 
 ```
 LaunchVideo/
-  Void-Launch.mp4        final cut (18.0 s, with sound)
+  Void-Launch.mp4        final cut (19.2 s, with sound)
   film.py                scene, shots, UI drawing, photos, render and final commands
   covers.py              artwork generated from the real app icon
   score.py               original score and foley -> audio/score.wav
