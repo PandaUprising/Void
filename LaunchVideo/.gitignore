@@ -1,0 +1,5 @@
+out/
+audio/
+__pycache__/
+*.pyc
+.DS_Store
