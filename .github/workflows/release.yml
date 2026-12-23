@@ -97,7 +97,8 @@ jobs:
               sums_ok="false"
               if (cd dist/bin && shasum -a 256 -c SHA256SUMS); then sums_ok="true"; fi
               attest_ok="false"
-              if gh attestation verify dist/Void.dmg --repo "$REPO"; then attest_ok="true"; fi
+              if gh attestation verify dist/Void.dmg --repo "$REPO" \
+                --signer-workflow "$REPO/.github/workflows/upstream-sync.yml"; then attest_ok="true"; fi
               if [ "$tag" != "$RELEASE_TAG" ]; then
                 reason="the PR build is ${tag:-unknown}, but this release is $RELEASE_TAG (label changed?)"
               elif [ "$sums_ok" != "true" ]; then

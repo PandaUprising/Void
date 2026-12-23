@@ -143,6 +143,7 @@ jobs:
         with:
           name: void-pr-${{ steps.meta.outputs.sha }}
           if-no-files-found: error
+          overwrite: true
           path: |
             Void.dmg
             release-tag.txt
