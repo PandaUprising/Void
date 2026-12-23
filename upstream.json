@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
   "label": "upstream",
-  "message": "synced",
-  "color": "brightgreen"
+  "message": "1 commit behind",
+  "color": "orange"
 }
