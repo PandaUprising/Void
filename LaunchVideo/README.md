@@ -52,8 +52,10 @@ frame is drawn in code with Skia and every sound is synthesized in code.
   app shows a confirmation sheet before a live run.
 - The sidebar shows six of the eleven tools (Scan, Clean, Uninstall, Optimize,
   Analyze, Status). The real app lists all of them and scrolls.
-- Uninstall shows a live picker with Dry run off; the red "this cannot be
-  undone" moment is replaced by the "Trash by default" card.
+- Uninstall picker: the sheet's Dry run toggle and confirmation text are left
+  out. The film shows the selection list and puts the safety fact in the
+  "Trash by default" card ("Uninstall moves app files to the Trash, so you
+  can put them back.").
 - The film has no accounts or live user data because Void has no accounts.
 
 ## Shots
@@ -66,7 +68,7 @@ frame is drawn in code with Skia and every sound is synthesized in code.
 | 2.4–6.0 | Scan start screen | "Scan first. A scan removes nothing." | Two soft glass sheens cross the window (2.84–3.56 s, 4.46–5.12 s); cursor glides in at 4.25 s; hovers and clicks **Send to Void** at 5.4 s; accent sweeps violet → cyan (0.9 s) |
 | 6.0–10.8 | The Void stage | "Watch it go." | 24 chips spiral in and vanish; counter climbs 0 B → **8.6 GB**, 0 → **4,218 items**; 3 chips already in flight at the cut; run finishes at 10.2 s (ring pulse, header becomes "Sent to Void", **View History**) |
 | 10.8–12.0 | Uninstall picker | "Whole apps, gone. Live stats, one click away." | Cursor clicks the Xcode checkbox at 11.4 s; selection goes 1 → 2 apps |
-| 12.0–13.2 | Status | (same headline) | Hard cut on beat 4 to the live view; CPU bars and network lines move |
+| 12.0–13.2 | Status | (same headline) | Hard cut on the 12.0 s downbeat (bar 6) to the live view; CPU bars and network lines move |
 | 13.2–15.6 | Dry run + safety | "Dry run everywhere. Nothing runs blind." | A soft glass sheen crosses the console card (13.46–14.12 s); cursor clicks **Run** at 14.4 s; `void clean --dry-run` prints 4,218 items · 8.6 GB and "Dry run finished — nothing was deleted." at 15.14 s |
 | 15.6–18.0 | End card | **Void** · "Deep clean, uninstall, optimize." · "FOR MACOS · FREE AND OPEN SOURCE" · "A fork of Mole · GPL-3.0" | Bell arpeggio, kick and crash on the cut; orbit ring turns |
 
