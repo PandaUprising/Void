@@ -37,6 +37,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The macos-latest image has no go on PATH. Install the version named in
+      # go.mod (its toolchain directive), as upstream-sync.yml does.
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
       # Set the build version before compiling so the app's version, the
       # engine's `void --version` and the release tag all match. Tag pushes
       # use the pushed tag as the version.
