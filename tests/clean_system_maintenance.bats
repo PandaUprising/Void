@@ -3351,3 +3351,41 @@ _materialize_idleassetsd_temp_dirs "$result" 3 "$root" || exit 1
 BASH
     [ "$status" -eq 0 ]
 }
+
+@test "idleassetsd locator never walks a login user's temp folder" {
+    run env PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'BASH'
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/lib/clean/system.sh"
+root="$HOME/darwin-folders-login"
+target="$root/zz/owner/T/com.apple.idleassetsd"
+login="$root/q9/login"
+mkdir -p "$target" "$login/T"
+# Walking into this folder fails the scan, as a huge one runs out its time.
+chmod 000 "$login/T"
+trap 'chmod 700 "$login/T"' EXIT
+sudo() {
+    [[ "$1" == -n ]] && shift
+    [[ "$1" == find ]] || return 1
+    shift
+    /usr/bin/find "$@"
+}
+run_with_timeout() { shift; "$@"; }
+result="$HOME/idleasset-login-results"
+_materialize_idleassetsd_temp_dirs "$result" 3 "$root" || exit 1
+[[ "$(tr '\0' '\n' < "$result")" == "$target" ]] || exit 1
+BASH
+    [ "$status" -eq 0 ]
+}
+
+@test "a system item that times out stays out of the output and in the debug log" {
+    run env PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'BASH'
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/lib/clean/system.sh"
+note_activity() { echo ACTIVITY; }
+report_system_cleanup_incomplete "Stale wallpaper downloads" 124
+debug_log() { printf 'DEBUG:%s\n' "$*"; }
+report_system_cleanup_incomplete "Stale wallpaper downloads" 124
+BASH
+    [ "$status" -eq 0 ]
+    [ "$output" = "DEBUG:Stale wallpaper downloads timed out, cleanup may be partial" ] || { echo "$output"; return 1; }
+}

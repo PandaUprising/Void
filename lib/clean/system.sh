@@ -108,15 +108,14 @@ show_large_active_powerlog_notice() {
     echo -e "  ${YELLOW}${ICON_WARNING}${NC} Power telemetry database · ${GREEN}${size_human}${NC} · ${GRAY}active, kept · $(format_path_link "$VOID_ACTIVE_POWERLOG_DB_PATH")${NC}"
 }
 
+# One slow item is not something the user can act on, so it stays out of the
+# output and in the debug log.
 report_system_cleanup_incomplete() {
     local label="$1"
     local status="${2:-1}"
 
     if void_rc_timeout "$status"; then
-        echo -e "  ${YELLOW}${ICON_WARNING}${NC} ${label} · ${GRAY}timed out, cleanup may be partial${NC}"
-        if declare -F note_activity > /dev/null 2>&1; then
-            note_activity
-        fi
+        debug_log "$label timed out, cleanup may be partial"
     else
         debug_log "$label cleanup incomplete (status $status)"
     fi
@@ -272,8 +271,11 @@ macos_installer_candidate_still_eligible() {
 # directories contain caches and per-user state unrelated to idleassetsd.
 _materialize_idleassetsd_temp_dirs() {
     local output="$1" timeout="$2" root="${3:-/private/var/folders}"
-    # Once the walk reaches the third level, only a T subtree may continue.
+    # idleassetsd runs as root, and macOS keeps every system account under zz.
+    # A login user's own T can hold hundreds of thousands of entries, enough to
+    # use up the whole time limit. Below zz, only a T subtree may continue.
     _void_materialize_bounded_sudo_find "$output" "$timeout" "$root" -maxdepth 5 \
+        \( -path "$root/*" ! -path "$root/zz" ! -path "$root/zz/*" \) -prune -o \
         \( -path "$root/*/*/*" ! -path "$root/*/*/T" ! -path "$root/*/*/T/*" \) -prune -o \
         -type d -name "com.apple.idleassetsd" -path "$root/*/*/T/*" -print0 -prune
 }
