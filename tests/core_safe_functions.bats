@@ -1642,14 +1642,16 @@ EOF
 }
 
 @test "container cache guard detects a real open descendant through bounded lsof (#1471)" {
-    command -v lsof > /dev/null 2>&1 || skip "lsof is unavailable"
+    [[ -x /usr/sbin/lsof ]] || skip "lsof is unavailable"
     local cache_dir="$HOME/Library/Group Containers/TEAM.com.example.shared/Library/Caches/RealHandle"
     local live_file="$cache_dir/segments/events.jsonl"
     mkdir -p "${live_file%/*}"
     printf 'event\n' > "$live_file"
 
+    mkdir -p "$BATS_TEST_TMPDIR/probe"
+    ln -s /usr/sbin/lsof "$BATS_TEST_TMPDIR/probe/lsof"
     exec 9> "$live_file"
-    run env HOME="$HOME" PROJECT_ROOT="$PROJECT_ROOT" cache_dir="$cache_dir" /bin/bash --noprofile --norc <<'EOF'
+    run env PATH="$BATS_TEST_TMPDIR/probe:$PATH" HOME="$HOME" PROJECT_ROOT="$PROJECT_ROOT" cache_dir="$cache_dir" /bin/bash --noprofile --norc <<'EOF'
 set -euo pipefail
 source "$PROJECT_ROOT/lib/core/common.sh"
 _void_user_cache_owner_process_state() { return 1; }
@@ -1659,6 +1661,14 @@ EOF
     exec 9>&-
 
     [ "$status" -eq 1 ] || return 1
+    run env PATH="$BATS_TEST_TMPDIR/probe:$PATH" HOME="$HOME" PROJECT_ROOT="$PROJECT_ROOT" cache_dir="$cache_dir" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+_void_user_cache_owner_process_state() { return 1; }
+_VOID_COMPLETE_LSOF_MODE=direct
+validate_path_for_deletion "$cache_dir"
+EOF
+    [ "$status" -eq 0 ] || return 1
 }
 
 @test "safe_remove rechecks container handles at the final deletion boundary (#1471)" {
@@ -4848,6 +4858,41 @@ EOF
     [[ "$output" == *"STANDARD_RC=1 STANDARD_OUT=PS_CALLED"* ]] || { echo "$output"; return 1; }
     [[ "$output" == *"DEFER_RC=1 DEFER_OUT=PS_CALLED"* ]] || { echo "$output"; return 1; }
     [[ "$output" == *"MISSING_RC=1"* ]] || { echo "$output"; return 1; }
+}
+
+@test "a failed process table conversion or search is unknown, never an idle owner" {
+    run env HOME="$HOME" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'BASH'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/lib/core/file_ops.sh"
+
+_VOID_PROCESS_TABLE=$'/Applications/Example.app/Contents/MacOS/Example com.example.MyOwner'
+_VOID_PROCESS_TABLE_STATE="ok"
+_VOID_USER_CACHE_OWNER_STATE_CACHE=""
+tr() { return 1; }
+rc=0
+_void_user_cache_owner_process_state "com.example.MyOwner" || rc=$?
+[[ "$rc" -eq 2 ]] || { echo "failed conversion rc=$rc"; exit 1; }
+
+# The failure is not cached: the next lookup converts again.
+unset -f tr
+rc=0
+_void_user_cache_owner_process_state "com.example.MyOwner" || rc=$?
+[[ "$rc" -eq 0 ]] || { echo "recovered lookup rc=$rc"; exit 1; }
+
+# A failed grep (above 1) is unknown too; only "no line" reads as idle.
+_VOID_PROCESS_TABLE=$'/opt/example/bin/MyOwner --serve'
+_VOID_USER_CACHE_OWNER_STATE_CACHE=""
+grep() { return 2; }
+rc=0
+_void_user_cache_owner_process_state "com.example.MyOwner" || rc=$?
+[[ "$rc" -eq 2 ]] || { echo "failed grep rc=$rc"; exit 1; }
+unset -f grep
+rc=0
+_void_user_cache_owner_process_state "com.example.MyOwner" || rc=$?
+[[ "$rc" -eq 0 ]] || { echo "grep recovered rc=$rc"; exit 1; }
+BASH
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
 @test "_void_user_cache_owner_process_state skips grep and sed when leaf is absent" {

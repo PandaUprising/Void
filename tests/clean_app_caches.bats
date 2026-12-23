@@ -3115,6 +3115,20 @@ INNER
     [[ -d "$old" ]]
 }
 
+# Bind the same candidate identity for each race, before any probe runs.
+setup_fusion_guard() {
+    local root="$1" active="$2" candidate="$3"
+    _void_snapshot_path_identity "$candidate"
+    _VOID_AUTODESK_FUSION_GUARD_ROOT="$root"
+    _VOID_AUTODESK_FUSION_GUARD_CURRENT_DIR="$active"
+    _VOID_AUTODESK_FUSION_GUARD_CURRENT_VERSION="2.0.200"
+    _VOID_AUTODESK_FUSION_GUARD_DEADLINE=$((SECONDS + 10))
+    _VOID_AUTODESK_FUSION_GUARD_PARENT="$_VOID_PATH_SNAPSHOT_PARENT"
+    _VOID_AUTODESK_FUSION_GUARD_PARENT_ID="$_VOID_PATH_SNAPSHOT_PARENT_ID"
+    _VOID_AUTODESK_FUSION_GUARD_TARGET_ID="$_VOID_PATH_SNAPSHOT_TARGET_ID"
+}
+export -f setup_fusion_guard
+
 @test "Autodesk Fusion final guard catches the streamer starting during metadata probes" {
     local prod="$HOME/Library/Application Support/Autodesk/webdeploy/production"
     rm -rf "$HOME/Library/Application Support/Autodesk"
@@ -3138,14 +3152,7 @@ _autodesk_fusion_resolve_current_version() {
     _VOID_AUTODESK_FUSION_RESOLVED_VERSION="2.0.200"
     : > "$marker"
 }
-_void_snapshot_path_identity "$old"
-_VOID_AUTODESK_FUSION_GUARD_ROOT="$prod"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_DIR="$current"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_VERSION="2.0.200"
-_VOID_AUTODESK_FUSION_GUARD_DEADLINE=$((SECONDS + 10))
-_VOID_AUTODESK_FUSION_GUARD_PARENT="$_VOID_PATH_SNAPSHOT_PARENT"
-_VOID_AUTODESK_FUSION_GUARD_PARENT_ID="$_VOID_PATH_SNAPSHOT_PARENT_ID"
-_VOID_AUTODESK_FUSION_GUARD_TARGET_ID="$_VOID_PATH_SNAPSHOT_TARGET_ID"
+setup_fusion_guard "$prod" "$current" "$old"
 set +e
 _autodesk_fusion_delete_guard_allows "$old"
 guard_rc=$?
@@ -3195,14 +3202,7 @@ run_with_timeout() {
     fi
     "$@"
 }
-_void_snapshot_path_identity "$old"
-_VOID_AUTODESK_FUSION_GUARD_ROOT="$prod"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_DIR="$current"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_VERSION="2.0.200"
-_VOID_AUTODESK_FUSION_GUARD_DEADLINE=$((SECONDS + 10))
-_VOID_AUTODESK_FUSION_GUARD_PARENT="$_VOID_PATH_SNAPSHOT_PARENT"
-_VOID_AUTODESK_FUSION_GUARD_PARENT_ID="$_VOID_PATH_SNAPSHOT_PARENT_ID"
-_VOID_AUTODESK_FUSION_GUARD_TARGET_ID="$_VOID_PATH_SNAPSHOT_TARGET_ID"
+setup_fusion_guard "$prod" "$current" "$old"
 set +e
 _autodesk_fusion_delete_guard_allows "$old"
 guard_rc=$?
@@ -3246,14 +3246,7 @@ autodesk_cache_process_state() {
     fi
     return 1
 }
-_void_snapshot_path_identity "$old"
-_VOID_AUTODESK_FUSION_GUARD_ROOT="$prod"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_DIR="$current"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_VERSION="2.0.200"
-_VOID_AUTODESK_FUSION_GUARD_DEADLINE=$((SECONDS + 10))
-_VOID_AUTODESK_FUSION_GUARD_PARENT="$_VOID_PATH_SNAPSHOT_PARENT"
-_VOID_AUTODESK_FUSION_GUARD_PARENT_ID="$_VOID_PATH_SNAPSHOT_PARENT_ID"
-_VOID_AUTODESK_FUSION_GUARD_TARGET_ID="$_VOID_PATH_SNAPSHOT_TARGET_ID"
+setup_fusion_guard "$prod" "$current" "$old"
 set +e
 _autodesk_fusion_delete_guard_allows "$old"
 guard_rc=$?
@@ -3304,14 +3297,7 @@ run_with_timeout() {
     fi
     "$@"
 }
-_void_snapshot_path_identity "$old"
-_VOID_AUTODESK_FUSION_GUARD_ROOT="$prod"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_DIR="$current"
-_VOID_AUTODESK_FUSION_GUARD_CURRENT_VERSION="2.0.200"
-_VOID_AUTODESK_FUSION_GUARD_DEADLINE=$((SECONDS + 10))
-_VOID_AUTODESK_FUSION_GUARD_PARENT="$_VOID_PATH_SNAPSHOT_PARENT"
-_VOID_AUTODESK_FUSION_GUARD_PARENT_ID="$_VOID_PATH_SNAPSHOT_PARENT_ID"
-_VOID_AUTODESK_FUSION_GUARD_TARGET_ID="$_VOID_PATH_SNAPSHOT_TARGET_ID"
+setup_fusion_guard "$prod" "$current" "$old"
 set +e
 _autodesk_fusion_delete_guard_allows "$old"
 guard_rc=$?
