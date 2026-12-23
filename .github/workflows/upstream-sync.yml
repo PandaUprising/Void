@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: write       # push the automation/upstream-sync branch
       pull-requests: write  # open or update the pull request and write the build comment
+      issues: read          # list the pull request comments to update the build comment
       id-token: write       # sign the build-provenance attestation
       attestations: write   # store the build-provenance attestation
 

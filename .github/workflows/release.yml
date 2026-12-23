@@ -28,6 +28,7 @@ jobs:
       contents: write       # create the tag and the release
       actions: write        # download the PR build artifact and dispatch build.yml
       pull-requests: write  # comment the result on the merged pull request
+      issues: read          # list the merged pull request comments
       attestations: read    # verify the PR build attestation
 
     steps:
@@ -82,30 +83,33 @@ jobs:
           REPO: ${{ github.repository }}
           NAME: void-pr-${{ github.event.pull_request.head.sha }}
         run: |
-          ready=false
+          ready="false"
           reason="no PR build artifact found"
           run_id=$(gh api "repos/$REPO/actions/artifacts?name=$NAME&per_page=100" \
-            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | if length > 0 then .[-1].workflow_run.id else "" end')
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | if length > 0 then .[-1].workflow_run.id else "" end' || true)
           echo "Artifact run: ${run_id:-none}"
           if [ "${{ steps.tree.outputs.match }}" != "true" ]; then
             reason="the merged commit differs from the pull request head"
           elif [ -n "$run_id" ]; then
             rm -rf dist
-            gh run download "$run_id" --repo "$REPO" --name "$NAME" --dir dist
-            tag=$(cat dist/release-tag.txt 2>/dev/null || true)
-            sums_ok=false
-            if (cd dist/bin && shasum -a 256 -c SHA256SUMS); then sums_ok=true; fi
-            attest_ok=false
-            if gh attestation verify dist/Void.dmg --repo "$REPO"; then attest_ok=true; fi
-            if [ "$tag" != "$RELEASE_TAG" ]; then
-              reason="the PR build is ${tag:-unknown}, but this release is $RELEASE_TAG (label changed?)"
-            elif [ "$sums_ok" != "true" ]; then
-              reason="SHA256SUMS did not match"
-            elif [ "$attest_ok" != "true" ]; then
-              reason="the build attestation did not verify"
+            if gh run download "$run_id" --repo "$REPO" --name "$NAME" --dir dist; then
+              tag=$(cat dist/release-tag.txt 2>/dev/null || true)
+              sums_ok="false"
+              if (cd dist/bin && shasum -a 256 -c SHA256SUMS); then sums_ok="true"; fi
+              attest_ok="false"
+              if gh attestation verify dist/Void.dmg --repo "$REPO"; then attest_ok="true"; fi
+              if [ "$tag" != "$RELEASE_TAG" ]; then
+                reason="the PR build is ${tag:-unknown}, but this release is $RELEASE_TAG (label changed?)"
+              elif [ "$sums_ok" != "true" ]; then
+                reason="SHA256SUMS did not match"
+              elif [ "$attest_ok" != "true" ]; then
+                reason="the build attestation did not verify"
+              else
+                ready="true"
+                reason="the PR build $tag matches the merged commit"
+              fi
             else
-              ready=true
-              reason="the PR build $tag matches the merged commit"
+              reason="the PR build artifact could not be downloaded"
             fi
           fi
           echo "ready=$ready" >> "$GITHUB_OUTPUT"
