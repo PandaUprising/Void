@@ -1,0 +1,161 @@
+name: release
+
+# Publishes a release when an upstream-sync pull request is merged. It reuses
+# the Void.dmg and CLI binaries that upstream-sync.yml built and attached to
+# the pull request. If that build does not match the merged commit, its
+# checksums, its attestation or the release bump label, the workflow runs
+# build.yml on main instead.
+#
+# Release bump labels on the pull request: release:patch (default),
+# release:minor, release:major, release:auto.
+on:
+  pull_request:
+    types: [closed]
+
+concurrency:
+  group: release-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.ref == 'automation/upstream-sync'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write       # create the tag and the release
+      actions: write        # download the PR build artifact and dispatch build.yml
+      pull-requests: write  # comment the result on the merged pull request
+      attestations: read    # verify the PR build attestation
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+
+      - name: Fetch the pull request head
+        run: |
+          git fetch --no-tags origin \
+            "refs/pull/${{ github.event.pull_request.number }}/head:refs/remotes/origin/pr-head"
+
+      - name: Read the release bump label
+        id: bump
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+        run: |
+          bump="patch"
+          case " $LABELS " in
+            *" release:major "*) bump="major" ;;
+            *" release:minor "*) bump="minor" ;;
+            *" release:auto "*) bump="auto" ;;
+          esac
+          echo "bump=$bump" >> "$GITHUB_OUTPUT"
+          echo "Release bump: $bump (pull request labels: ${LABELS:-none})"
+
+      - name: Plan the release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/make_release.py --plan-only \
+            --bump "${{ steps.bump.outputs.bump }}" --repo "${{ github.repository }}"
+
+      - name: Check the merge against the pull request head
+        id: tree
+        run: |
+          merge_tree=$(git rev-parse 'HEAD^{tree}')
+          head_tree=$(git rev-parse 'refs/remotes/origin/pr-head^{tree}')
+          if [ "$merge_tree" = "$head_tree" ]; then
+            echo "match=true" >> "$GITHUB_OUTPUT"
+            echo "The merged commit has the same files as the pull request head."
+          else
+            echo "match=false" >> "$GITHUB_OUTPUT"
+            echo "The merged commit differs from the pull request head (main moved)."
+          fi
+
+      - name: Download and verify the attached PR build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NAME: void-pr-${{ github.event.pull_request.head.sha }}
+        run: |
+          ready=false
+          reason="no PR build artifact found"
+          run_id=$(gh api "repos/$REPO/actions/artifacts?name=$NAME&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | if length > 0 then .[-1].workflow_run.id else "" end')
+          echo "Artifact run: ${run_id:-none}"
+          if [ "${{ steps.tree.outputs.match }}" != "true" ]; then
+            reason="the merged commit differs from the pull request head"
+          elif [ -n "$run_id" ]; then
+            rm -rf dist
+            gh run download "$run_id" --repo "$REPO" --name "$NAME" --dir dist
+            tag=$(cat dist/release-tag.txt 2>/dev/null || true)
+            sums_ok=false
+            if (cd dist/bin && shasum -a 256 -c SHA256SUMS); then sums_ok=true; fi
+            attest_ok=false
+            if gh attestation verify dist/Void.dmg --repo "$REPO"; then attest_ok=true; fi
+            if [ "$tag" != "$RELEASE_TAG" ]; then
+              reason="the PR build is ${tag:-unknown}, but this release is $RELEASE_TAG (label changed?)"
+            elif [ "$sums_ok" != "true" ]; then
+              reason="SHA256SUMS did not match"
+            elif [ "$attest_ok" != "true" ]; then
+              reason="the build attestation did not verify"
+            else
+              ready=true
+              reason="the PR build $tag matches the merged commit"
+            fi
+          fi
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "Reuse PR build: $ready ($reason)"
+
+      - name: Publish the release from the attached PR build
+        id: publish
+        if: steps.build.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          python3 scripts/make_release.py \
+            --dmg dist/Void.dmg \
+            --assets dist/bin/analyze-darwin-arm64 dist/bin/analyze-darwin-amd64 \
+                     dist/bin/status-darwin-arm64 dist/bin/status-darwin-amd64 \
+                     dist/bin/binaries-darwin-arm64.tar.gz dist/bin/binaries-darwin-amd64.tar.gz \
+                     dist/bin/SHA256SUMS \
+            --tag "$RELEASE_TAG" \
+            --sha "$SHA" \
+            --repo "$GITHUB_REPOSITORY"
+          url=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url || true)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Rebuild and publish with build.yml
+        id: fallback
+        if: steps.build.outputs.ready != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f publish_release=true -f release_type="${{ steps.bump.outputs.bump }}"
+          echo "Dispatched build.yml on main with release_type=${{ steps.bump.outputs.bump }} and publish_release=true"
+
+      - name: Comment the result on the merged pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          READY: ${{ steps.build.outputs.ready }}
+          REASON: ${{ steps.build.outputs.reason }}
+          URL: ${{ steps.publish.outputs.url }}
+          BUMP: ${{ steps.bump.outputs.bump }}
+        run: |
+          if [ "$READY" = "true" ]; then
+            if [ -n "$URL" ]; then name="[$RELEASE_TAG]($URL)"; else name="\`$RELEASE_TAG\`"; fi
+            body="<!-- void-release -->
+          **Published $name** from the PR build: \`Void.dmg\`, the CLI binaries, \`SHA256SUMS\` and the changelog are on the release. Bump: \`$BUMP\`."
+          else
+            body="<!-- void-release -->
+          **PR build not reused:** $REASON. \`build.yml\` was dispatched on \`main\` with \`release_type=$BUMP\` and \`publish_release=true\`; it rebuilds $RELEASE_TAG and publishes the release with the changelog. Follow it in the [Actions tab](https://github.com/$GITHUB_REPOSITORY/actions/workflows/build.yml)."
+          fi
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
