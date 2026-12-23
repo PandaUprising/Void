@@ -30,8 +30,24 @@ it is doing.
 | **Theme** | Liquid Glass on macOS 26+, material fallback on older macOS |
 | **Licence** | GPL-3.0 (inherited from Mole) |
 
+## Launch film
+
+[![Into the Void — the Void launch film](LaunchVideo/photos/hero.jpg)](LaunchVideo/Void-Launch.mp4)
+
+[Play the 18 second launch film](LaunchVideo/Void-Launch.mp4) · [How it was made](LaunchVideo/README.md)
+
+It is a drawn reconstruction of the app with an original score, not a screen
+recording. All file names, sizes and stats in it are demo content.
+
+| | |
+|---|---|
+| ![Scan start screen](LaunchVideo/photos/feature-scan.jpg) | ![The Void stage](LaunchVideo/photos/feature-void.jpg) |
+| ![Uninstall picker](LaunchVideo/photos/feature-uninstall.jpg) | ![Status view](LaunchVideo/photos/feature-status.jpg) |
+| ![Dry run](LaunchVideo/photos/feature-dry-run.jpg) | |
+
 ## Contents
 
+- [Launch film](#launch-film)
 - [Features](#features)
 - [Install](#install)
 - [The app](#the-app)
@@ -304,6 +320,7 @@ install.sh                 CLI installer
 scripts/                   check.sh, test.sh, make_dmg.sh, make_release.py
 tests/                     shell test suite (Bats) and Go tests live in cmd/
 Icons/                     the app icon and its iconset
+LaunchVideo/               the "Into the Void" launch film, its sources and stills
 prebuilt/darwin-arm64/     prebuilt analyze-go and status-go for Go-less builds
 build.sh                   build helpers + app into Void.app
 VERSION                    current version
@@ -344,6 +361,18 @@ python3 scripts/make_release.py --dmg Void.dmg --dry-run
 Version numbers come from `VERSION` for the first release (`V1.0.0`); later
 releases bump according to `release_type`. Edit `VERSION` to skip ahead.
 
+An `upstream-sync` pull request does not need a manual build. When that pull
+request is merged, the `release` workflow reuses the `Void.dmg` and CLI
+binaries that `upstream-sync.yml` built and attached to the pull request. It
+checks that the build has the same files as the merged commit, that
+`SHA256SUMS` and the build attestation verify, and that the version matches
+the release bump. It then publishes the release, with the tag on the merge
+commit and a changelog from `scripts/make_release.py`. If `main` moved after
+the build or the bump label changed, it runs `build.yml` on `main` instead.
+To choose the bump, add one label to the pull request before merging:
+`release:patch` (the default), `release:minor`, `release:major` or
+`release:auto`.
+
 ## Upstream updates
 
 Void tracks [Mole](https://github.com/tw93/Mole) with a GitHub Actions workflow
@@ -355,9 +384,15 @@ gh workflow run upstream-sync.yml
 
 Or from the **Actions** tab: *upstream-sync* → **Run workflow**. The workflow
 runs on `macos-latest`, merges `tw93/Mole` `main` with
-`scripts/sync_upstream.py`, runs `./scripts/check.sh --no-format`,
-`./scripts/test.sh` and `./build.sh`, then pushes the branch
-`automation/upstream-sync` and opens or updates a pull request for review.
+`scripts/sync_upstream.py`, runs `./scripts/check.sh --no-format` and
+`./scripts/test.sh`, then plans the release version from the pull request's
+`release:*` label (default `patch`), builds `Void.app` and `Void.dmg`, builds
+the CLI binaries, `SHA256SUMS` and a build attestation, and attaches them to
+the run as the `void-pr-<sha>` artifact. It then pushes the branch
+`automation/upstream-sync`, opens or updates a pull request for review, and
+posts a comment with the download link and the planned version. When the pull
+request is merged, the `release` workflow publishes the release from that
+build (see [Releases](#releases)).
 
 The merge converts upstream `mole_*`, `MO_*` and `MOLE_*` names to Void names
 before merging, so upstream edits to renamed lines still apply. It keeps
