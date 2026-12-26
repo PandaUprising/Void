@@ -58,6 +58,7 @@ REBRAND_SKIP = {Path("scripts/sync_upstream.py")}
 KEEP_OURS_FILES = ("README.md", "scripts/check.sh")
 
 REBRAND_RES = (
+    (re.compile(r"(?<![A-Za-z])mo uninstall"), "vo uninstall"),
     (re.compile(r"(?<![A-Za-z])MOLE(?![a-z])"), "VOID"),
     (re.compile(r"(?<![A-Za-z])Mole(?![a-z])"), "Void"),
     (re.compile(r"(?<![A-Za-z])mole(?![a-z])"), "void"),
@@ -183,7 +184,7 @@ def merge_driver(ours_path, base_path, theirs_path, _marker, repo_path):
         base_file.write_bytes(base_text.encode("utf-8"))
         theirs_file.write_bytes(theirs_text.encode("utf-8"))
         result = subprocess.run(
-            ["git", "merge-file", "--ours", "-p", str(ours), str(base_file), str(theirs_file)],
+            ["git", "merge-file", "-p", str(ours), str(base_file), str(theirs_file)],
             cwd=ROOT,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
