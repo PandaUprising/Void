@@ -58,7 +58,9 @@ REBRAND_SKIP = {Path("scripts/sync_upstream.py")}
 KEEP_OURS_FILES = ("README.md", "scripts/check.sh")
 
 REBRAND_RES = (
-    (re.compile(r"(?<![A-Za-z])mo uninstall"), "vo uninstall"),
+    # Upstream's short command name and its `mo.*` paths are `vo` in Void.
+    # The word guards leave names such as "more" and "MO_DEBUG" alone.
+    (re.compile(r"(?<![A-Za-z0-9_])mo(?![A-Za-z0-9_])"), "vo"),
     (re.compile(r"(?<![A-Za-z])MOLE(?![a-z])"), "VOID"),
     (re.compile(r"(?<![A-Za-z])Mole(?![a-z])"), "Void"),
     (re.compile(r"(?<![A-Za-z])mole(?![a-z])"), "void"),
