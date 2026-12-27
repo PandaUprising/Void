@@ -220,6 +220,19 @@ void_whitelist_format_from_comment() {
     printf '%s\n' "$detected"
 }
 
+# Sets the variable named by $1 to $2 without the size note `vo clean --dry-run`
+# prints after each path in clean-list.txt ("<path>  # 1.2GB, 3 items"). That
+# file says to append its paths to the whitelist, and a line copied whole
+# matched no path, so what the user meant to keep was still cleaned.
+void_whitelist_drop_size_note() {
+    local _note="${2##*"  # "}" _note_re='^([0-9][0-9.]*[KMG]?B|size unknown)(,|$)'
+    if [[ "$2" == /* && "$_note" =~ $_note_re ]]; then
+        printf -v "$1" '%s' "${2%"  # "*}"
+    else
+        printf -v "$1" '%s' "$2"
+    fi
+}
+
 declare -a DEFAULT_WHITELIST_PATTERNS=(
     # Exact root, not ms-playwright*: the glob also covered Playwright MCP's
     # profiles, so their cache leaves were never cleaned. should_protect_path
@@ -589,6 +602,7 @@ load_void_whitelist() {
                 [[ -n "$detected" ]] && format_version="$detected"
                 continue
             fi
+            void_whitelist_drop_size_note line "$line"
 
             [[ "$line" == ~* ]] && line="${line/#~/$VOID_USER_HOME}"
             line="${line//\$HOME/$VOID_USER_HOME}"
@@ -615,8 +629,10 @@ load_void_whitelist() {
                 continue
             fi
 
+            # /var/db is not refused: clean removes diagnostics and power logs
+            # below it, so an entry there has something to keep.
             case "$line" in
-                / | /System | /System/* | /bin | /bin/* | /sbin | /sbin/* | /usr/bin | /usr/bin/* | /usr/sbin | /usr/sbin/* | /etc | /etc/* | /var/db | /var/db/*)
+                / | /System | /System/* | /bin | /bin/* | /sbin | /sbin/* | /usr/bin | /usr/bin/* | /usr/sbin | /usr/sbin/* | /etc | /etc/*)
                     WHITELIST_WARNINGS+=("Protected system path: $line")
                     continue
                     ;;

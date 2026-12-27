@@ -1,4 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+
 # User state and installed tools must never run with inherited root privileges.
 # Individual maintenance operations request administrator access themselves.
 if [[ "$EUID" -eq 0 ]]; then
@@ -9,7 +11,11 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-source "$ROOT_DIR/lib/core/common.sh"
+# Every new shell prints one of these scripts, and printing needs none of the core.
+case "${VO_DEBUG:-0}:$#:${1:-}" in
+    0:1:bash | 0:1:zsh | 0:1:fish) ;;
+    *) source "$ROOT_DIR/lib/core/common.sh" ;;
+esac
 source "$ROOT_DIR/lib/core/commands.sh"
 
 command_names=()
@@ -359,10 +365,24 @@ fi
 
 case "$1" in
     bash)
+        cat << 'EOF'
+# Offer each path as one word: escape what the shell would split on or expand,
+# unless the word being completed already has an open quote.
+_void_complete_paths()
+{
+    local path escape='s/[][[:space:]!"#$&'\''()*;<>?\^`{|}]/\\&/g'
+    [[ "$cur_word" == [\"\']* ]] && escape=''
+    COMPREPLY=()
+    while IFS= read -r path; do
+        COMPREPLY+=("$path")
+    done < <(compgen "$1" -- "$cur_word" | LC_ALL=C /usr/bin/sed "$escape")
+}
+
+EOF
         cat << EOF
 _void_completions()
 {
-    local cur_word prev_word subcommand i path
+    local cur_word prev_word subcommand i
     cur_word="\${COMP_WORDS[\$COMP_CWORD]}"
     prev_word="\${COMP_WORDS[\$COMP_CWORD-1]}"
     subcommand="\${COMP_WORDS[1]}"
@@ -375,10 +395,7 @@ _void_completions()
             COMPREPLY=()
             case "\$subcommand" in
                 analyze|analyse)
-                    while IFS= read -r path; do
-                        printf -v path '%q' "\$path"
-                        COMPREPLY+=("\$path")
-                    done < <(compgen -f -- "\$cur_word")
+                    _void_complete_paths -f
                     ;;
                 completion)
                     if (( i == 2 && \$COMP_CWORD == 3 )); then
@@ -392,7 +409,7 @@ _void_completions()
             clean)
                 case "\$prev_word" in
                     --external)
-                        COMPREPLY=( \$(compgen -d -- "\$cur_word") )
+                        _void_complete_paths -d
                         ;;
                     *)
                         COMPREPLY=( \$(compgen -W "$clean_option_words" -- "\$cur_word") )
@@ -403,7 +420,7 @@ _void_completions()
                 if [[ "\$cur_word" == -* ]]; then
                     COMPREPLY=( \$(compgen -W "$analyze_option_words" -- "\$cur_word") )
                 else
-                    COMPREPLY=( \$(compgen -f -- "\$cur_word") )
+                    _void_complete_paths -f
                 fi
                 ;;
             history)
@@ -436,7 +453,8 @@ EOF
         printf "        _describe 'subcommand' subcommands\n"
         printf '        return\n'
         printf '    fi\n'
-        printf "    case \"\$words[2]\" in\n"
+        printf '    shift words; (( CURRENT-- ))\n'
+        printf "    case \"\$words[1]\" in\n"
         printf '        clean)\n'
         printf '            _arguments -S \\\n'
         printf "                '--dry-run[Preview cleanup without making changes]' \\\\\n"
@@ -476,7 +494,11 @@ EOF
         printf '            ;;\n'
         printf '    esac\n'
         printf '}\n\n'
-        printf 'compdef _void void vo\n'
+        printf "if [[ \"\$funcstack[1]\" == \"_void\" ]]; then\n"
+        printf '    _void "$@"\n'
+        printf 'else\n'
+        printf '    compdef _void void vo\n'
+        printf 'fi\n'
         ;;
     fish)
         printf '# Completions for void\n'
