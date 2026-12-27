@@ -4900,7 +4900,7 @@ EOF
     [[ "$linked" == *"iOS backups · "*"updated 20"*"LINK<$review_home/Library/Application Support/MobileSync/Backup>TEXT<~/Library/Application Support/MobileSync/Backup>"* ]] || { echo "$output"; return 1; }
     [[ "$linked" == *"Gradle caches"*"LINK<$review_home/.gradle/caches>TEXT<~/.gradle/caches>"* ]] || { echo "$output"; return 1; }
     [[ "$plain" == *"Gradle caches"*"LINK<$review_home/.gradle/caches>"* ]] || { echo "$output"; return 1; }
-    [ "$(grep -c 'Kept for you to review · mo analyze <path>' <<< "$plain")" -eq 1 ] || { echo "$output"; return 1; }
+    [ "$(grep -c 'Kept for you to review · vo analyze <path>' <<< "$plain")" -eq 1 ] || { echo "$output"; return 1; }
 }
 
 @test "large files reports backup app snapshots without Time Machine (#1916)" {
@@ -6512,5 +6512,173 @@ EOF
     [ -f "$helium_root/Default/Service Worker/CacheStorage/origin_keep/cacheB/entry" ] || return 1
     [ -f "$helium_root/Default/Service Worker/ScriptCache/script" ] || return 1
     [ -f "$helium_root/Default/Service Worker/Database/db" ] || return 1
+    rm -rf "$test_home"
+}
+
+@test "clean_trash stops on safe_remove signal but counts local rm timeout as skipped" {
+    local test_home="$HOME/trash-cancel-home"
+    mkdir -p "$test_home/.Trash"
+    touch "$test_home/.Trash/first" "$test_home/.Trash/second"
+
+    # Signal (130) must stop before touching the second item and propagate 130.
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+calls=0
+safe_remove() {
+    calls=$((calls + 1))
+    return 130
+}
+clean_trash && rc=0 || rc=$?
+echo "RC=$rc CALLS=$calls CANCEL=${VOID_CLEAN_CANCEL_STATUS:-}"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=130 CALLS=1 CANCEL=130"* ]] || { echo "$output"; return 1; }
+    [[ "$output" != *"could not be removed"* ]] || { echo "$output"; return 1; }
+
+    # Per-item rm timeout (124 without sticky VOID_CLEAN_CANCEL_STATUS) stays local.
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+calls=0
+safe_remove() {
+    calls=$((calls + 1))
+    return 124
+}
+clean_trash && rc=0 || rc=$?
+echo "RC=$rc CALLS=$calls CANCEL=${VOID_CLEAN_CANCEL_STATUS:-}"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=0 CALLS=2 CANCEL=0"* ]] || { echo "$output"; return 1; }
+    [[ "$output" == *"2 items could not be removed"* ]] || { echo "$output"; return 1; }
+
+    # Sticky validation timeout (124 with VOID_CLEAN_CANCEL_STATUS=124) stops early.
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+calls=0
+safe_remove() {
+    calls=$((calls + 1))
+    VOID_CLEAN_CANCEL_STATUS=124
+    return 124
+}
+clean_trash && rc=0 || rc=$?
+echo "RC=$rc CALLS=$calls CANCEL=${VOID_CLEAN_CANCEL_STATUS:-}"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=124 CALLS=1 CANCEL=124"* ]] || { echo "$output"; return 1; }
+    [[ "$output" != *"could not be removed"* ]] || { echo "$output"; return 1; }
+
+    # Earlier signal (130) must be preserved when safe_remove returns 124.
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+calls=0
+safe_remove() {
+    calls=$((calls + 1))
+    VOID_CLEAN_CANCEL_STATUS=130
+    return 124
+}
+clean_trash && rc=0 || rc=$?
+echo "RC=$rc CALLS=$calls CANCEL=${VOID_CLEAN_CANCEL_STATUS:-}"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=130 CALLS=1 CANCEL=130"* ]] || { echo "$output"; return 1; }
+    rm -rf "$test_home"
+}
+
+@test "clean_application_support_logs propagates safe_remove signals and skips failed items" {
+    local test_home="$HOME/appsupport-cancel-home"
+    local app_dir="$test_home/Library/Application Support/DemoApp/Code Cache"
+    local app2_dir="$test_home/Library/Application Support/SecondApp/Code Cache"
+    local gc_dir="$test_home/Library/Group Containers/group.com.apple.contentdelivery/Logs"
+    mkdir -p "$app_dir" "$app2_dir" "$gc_dir"
+    touch "$app_dir/item1" "$app_dir/item2" "$app2_dir/itemA" "$gc_dir/g1"
+
+    # Item-mode signal (130) must stop before item2 and SecondApp without reporting cleaned.
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+app_support_dir_in_use() { return 1; }
+calls=0
+safe_remove() {
+    calls=$((calls + 1))
+    return 130
+}
+clean_application_support_logs && rc=0 || rc=$?
+echo "RC=$rc CALLS=$calls CANCEL=${VOID_CLEAN_CANCEL_STATUS:-}"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=130 CALLS=1 CANCEL=130"* ]] || { echo "$output"; return 1; }
+    [[ "$output" != *"Application Support logs/caches"* ]] || { echo "$output"; return 1; }
+
+    # Ordinary failure (1) must not count the item as cleaned.
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+app_support_dir_in_use() { return 1; }
+safe_remove() { return 1; }
+clean_application_support_logs && rc=0 || rc=$?
+echo "RC=$rc"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=0"* ]] || { echo "$output"; return 1; }
+    [[ "$output" != *"Application Support logs/caches"* ]] || { echo "$output"; return 1; }
+
+    # Bulk-mode (>100 entries) signal (130) must stop immediately without reporting cleaned.
+    local i
+    for ((i = 1; i <= 105; i++)); do
+        : > "$app_dir/bulk_$i"
+    done
+    run env HOME="$test_home" PROJECT_ROOT="$PROJECT_ROOT" /bin/bash --noprofile --norc <<'EOF'
+set -euo pipefail
+source "$PROJECT_ROOT/lib/core/common.sh"
+source "$PROJECT_ROOT/bin/clean.sh"
+source "$PROJECT_ROOT/lib/clean/user.sh"
+VOID_CURRENT_COMMAND="clean"
+VOID_CLEAN_CANCEL_STATUS=0
+DRY_RUN=false
+app_support_dir_in_use() { return 1; }
+calls=0
+safe_remove() {
+    calls=$((calls + 1))
+    return 130
+}
+clean_application_support_logs && rc=0 || rc=$?
+echo "RC=$rc CALLS=$calls CANCEL=${VOID_CLEAN_CANCEL_STATUS:-}"
+EOF
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    [[ "$output" == *"RC=130 CALLS=1 CANCEL=130"* ]] || { echo "$output"; return 1; }
+    [[ "$output" != *"Application Support logs/caches"* ]] || { echo "$output"; return 1; }
     rm -rf "$test_home"
 }

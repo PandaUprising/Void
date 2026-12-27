@@ -205,6 +205,23 @@ setup() {
 	[[ "$output" == *"__fish_void_no_subcommand"* ]]
 }
 
+@test "completion prints each script without sourcing common.sh" {
+    local fake_root="$HOME/no-core-root" shell
+    mkdir -p "$fake_root/bin" "$fake_root/lib/core"
+    cp "$PROJECT_ROOT/bin/completion.sh" "$fake_root/bin/"
+    cp "$PROJECT_ROOT/lib/core/commands.sh" "$fake_root/lib/core/"
+    echo 'echo "common.sh was sourced"; exit 99' > "$fake_root/lib/core/common.sh"
+
+    for shell in bash zsh fish; do
+        run env VO_DEBUG=0 "$fake_root/bin/completion.sh" "$shell"
+        [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+    done
+
+    # --debug still loads it: its notice names the session log.
+    run env VO_DEBUG=1 "$fake_root/bin/completion.sh" zsh
+    [ "$status" -eq 99 ]
+}
+
 @test "completion fish includes explicit unattended purge consent" {
     run "$PROJECT_ROOT/bin/completion.sh" fish
     [ "$status" -eq 0 ]
@@ -381,7 +398,42 @@ INNER
     [ "$status" -eq 0 ]
 }
 
-@test "zsh analyze completion suggests literal paths after the terminator" {
+@test "bash completion offers a path with spaces or shell characters as one word" {
+    run env HOME="$HOME" PROJECT_ROOT="$PROJECT_ROOT" \
+        /bin/bash --noprofile --norc << 'INNER'
+set -e
+mkdir -p "$HOME/paths/Samsung T7" "$HOME/paths/it's \$5 (old)" "$HOME/paths/下载"
+cd "$HOME/paths"
+eval "$("$PROJECT_ROOT/bin/completion.sh" bash)"
+
+# expect <candidate> <words...>: Tab on the last word offers only <candidate>.
+expect() {
+    local want="$1"
+    shift
+    COMP_WORDS=("$@")
+    COMP_CWORD=$(($# - 1))
+    COMPREPLY=()
+    _void_completions
+    [[ ${#COMPREPLY[@]} -eq 1 && "${COMPREPLY[0]}" == "$want" ]] && return 0
+    printf '%s: want <%s>, got' "$*" "$want"
+    printf ' <%s>' "${COMPREPLY[@]}"
+    exit 1
+}
+
+expect 'Samsung\ T7' vo clean --external Sam
+expect 'Samsung\ T7' vo analyze Sam
+expect "it\\'s\\ \\\$5\\ \\(old\\)" vo analyze it
+
+# A home reference and a non-ASCII name stay as typed, and an open quote
+# already keeps the name in one word.
+expect '~/paths/Samsung\ T7' vo analyze '~/paths/Sam'
+expect '下载' vo analyze 下
+expect 'Samsung T7' vo clean --external '"Sam'
+INNER
+    [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+}
+
+@test "zsh completion offers options and literal paths on the first Tab" {
     run python3 "$PROJECT_ROOT/tests/zsh_completion_pty.py"
     [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
