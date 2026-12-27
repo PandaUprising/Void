@@ -17,6 +17,7 @@ on macos-latest, tests the result, then pushes the branch and opens a PR.
 import argparse
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -163,6 +164,28 @@ def rebrand_tree():
     return changed
 
 
+def display_path(repo_path):
+    """Undo git's shell quoting of a merge driver %P path."""
+    try:
+        parts = shlex.split(repo_path)
+    except ValueError:
+        return repo_path
+    return parts[0] if len(parts) == 1 else repo_path
+
+
+def driver_conflicts_path():
+    """File where the merge driver records files it kept whole on a conflict."""
+    result = subprocess.run(
+        ["git", "rev-parse", "--git-path", "void-sync-driver-conflicts"],
+        cwd=ROOT,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    path = Path(result.stdout.strip())
+    return path if path.is_absolute() else ROOT / path
+
+
 def merge_driver(ours_path, base_path, theirs_path, _marker, repo_path):
     """git merge driver: rebrand base and upstream, then merge, keeping ours on conflicts."""
     ours = Path(ours_path)
@@ -193,6 +216,10 @@ def merge_driver(ours_path, base_path, theirs_path, _marker, repo_path):
         )
     if result.returncode != 0:
         print("warning: merge-file failed for %s; keeping Void's copy" % repo_path, file=sys.stderr)
+        name = display_path(repo_path)
+        if name not in KEEP_OURS_FILES:
+            with open(driver_conflicts_path(), "a", encoding="utf-8") as handle:
+                handle.write(name + "\n")
         return 0
     ours.write_bytes(result.stdout)
     return 0
@@ -342,6 +369,11 @@ def main():
     try:
         # Git passes %O (base), %A (ours), %B (theirs). The driver takes ours first.
         driver = 'python3 "%s" --merge-driver "%%A" "%%O" "%%B" "%%L" "%%P"' % (ROOT / "scripts/sync_upstream.py")
+        conflicts_file = driver_conflicts_path()
+        try:
+            conflicts_file.unlink()
+        except FileNotFoundError:
+            pass
         attributes = install_merge_attributes()
         try:
             merge = git(
@@ -360,6 +392,11 @@ def main():
         finally:
             restore_merge_attributes(attributes)
         conflicts = unmerged_paths()
+        driver_conflicts = []
+        if conflicts_file.exists():
+            driver_conflicts = [
+                line for line in conflicts_file.read_text(encoding="utf-8").splitlines() if line
+            ]
         if merge.returncode not in (0, 1) or (merge.returncode == 1 and not conflicts):
             detail = (merge.stderr or merge.stdout).strip()
             raise SyncError("git merge failed: %s" % detail)
@@ -401,6 +438,11 @@ def main():
 
     if resolved:
         print("Kept Void's side for %d conflict(s): %s" % (len(resolved), ", ".join(resolved)))
+    if driver_conflicts:
+        print(
+            "Kept Void's whole file for %d merge conflict(s): %s"
+            % (len(driver_conflicts), ", ".join(driver_conflicts))
+        )
     if kept:
         print("Kept Void's files: %s" % ", ".join(kept))
     if skipped:
